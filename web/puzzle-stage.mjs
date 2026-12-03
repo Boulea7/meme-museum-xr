@@ -115,6 +115,27 @@ export function createPuzzleStage({
     if (done > 0) hintLineEl.classList.add('is-faded');
   }
 
+  // Re-derive the counter text from the mounted view's current progress using
+  // the active locale. Live zh<->en switching calls setLang() without a new
+  // progress patch, so without this the pill stays in the old language until
+  // the next catch/lock/light (review finding: stale '黄团 0/5' in EN UI).
+  function refreshCounter() {
+    if (currentIndex < 0) return;
+    const p = PAINTINGS[currentIndex];
+    const rec = getState?.()?.paintings?.[p.id];
+    if (rec?.status === 'restored' && view?.kind === 'restored') {
+      counterEl.textContent = t('gallery.stationStatus.restored');
+      return;
+    }
+    const prog = view?.getProgress?.();
+    const done = prog ? (prog.found ?? prog.step ?? prog.locked ?? 0) : 0;
+    counterEl.textContent = p.kind === 'find'
+      ? t('hud.findProgress', { found: done, total: p.targets })
+      : p.kind === 'tiles'
+        ? t('hud.tilesProgress', { locked: done, total: p.targets })
+        : t('hud.sequenceProgress', { step: done, total: p.targets });
+  }
+
   function setHintLine(kind) {
     if (kind === 'find') {
       hintLineEl.textContent = t('stage.findHint');
@@ -271,6 +292,8 @@ export function createPuzzleStage({
       const wasFaded = hintLineEl.classList.contains('is-faded');
       setHintLine(p.kind);
       if (wasFaded) hintLineEl.classList.add('is-faded');
+      // The counter pill is not driven by a language event; re-render it now.
+      refreshCounter();
     }
   }
 

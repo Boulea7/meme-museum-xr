@@ -49,14 +49,14 @@ W, H = 2560, 1440
 SQUARE = 1024
 MAX_JPG_BYTES = 5 * 1024 * 1024
 
-INK = (31, 36, 48)
-INK_SECONDARY = (74, 81, 96)
-INK_MUTED = (102, 112, 127)
-ACCENT = (46, 91, 255)
-ACCENT_DEEP = (31, 71, 214)
+INK = (46, 42, 36)
+INK_SECONDARY = (107, 98, 86)
+INK_MUTED = (138, 128, 112)
+ACCENT = (46, 125, 123)      # Meme Museum teal (web/style.css --teal)
+ACCENT_DEEP = (36, 99, 97)
 WHITE = (255, 255, 255)
 BG_TOP = (255, 255, 255)
-BG_BOTTOM = (233, 240, 255)
+BG_BOTTOM = (246, 241, 231)  # warm museum wall cream (--wall)
 GLASS = (255, 255, 255)
 
 
@@ -97,6 +97,24 @@ def load_font(size: int, weight: int = 700, font_path: Path | None = None) -> Im
 def text_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont) -> float:
     box = draw.textbbox((0, 0), text, font=font)
     return box[2] - box[0]
+
+
+def fit_font(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    start_size: int,
+    max_width: int,
+    font_path: Path | None = None,
+    weight: int = 700,
+    min_size: int = 40,
+) -> ImageFont.FreeTypeFont:
+    """Largest loaded font (down to min_size) whose rendered text fits max_width."""
+    size = start_size
+    font = load_font(size, weight, font_path)
+    while size > min_size and text_width(draw, text, font) > max_width:
+        size -= 2
+        font = load_font(size, weight, font_path)
+    return font
 
 
 def _tokenize(text: str) -> list[tuple[str, str]]:
@@ -364,31 +382,42 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
     d = ImageDraw.Draw(canvas)
 
     font_badge = load_font(34, 600, font_path)
-    font_title = load_font(168, 700, font_path)
-    font_title_en = load_font(104, 700, font_path)
     font_sub = load_font(42, 400, font_path)
     font_chip = load_font(32, 600, font_path)
     font_footer = load_font(30, 400, font_path)
 
     left_x = 150
+    text_max_w = 1060  # keep clear of the right screenshot frame (x=1230)
     # Badge pill.
-    badge_text = "PICO SPATIAL COMPOSE · VIBELAB STARTER"
+    badge_text = "PICO SPACE PROGRAM · 离线空间解谜"
     bw = text_width(d, badge_text, font_badge) + 64
     rounded_pill(d, (left_x, 132, left_x + int(bw), 206), fill=ACCENT, radius=37)
     d.text((left_x + 32, 146), badge_text, font=font_badge, fill=WHITE)
 
-    # Titles.
-    d.text((left_x - 6, 250), title_zh, font=font_title, fill=INK)
-    d.text((left_x, 470), title_en, font=font_title_en, fill=ACCENT)
+    # Titles. The official Chinese name is long; split on the middle dot into
+    # two hierarchy lines and auto-fit the Latin line to the left column.
+    zh_parts = [p.strip() for p in title_zh.split("·") if p.strip()]
+    if len(zh_parts) == 2:
+        font_title = fit_font(d, zh_parts[0], 176, text_max_w, font_path)
+        d.text((left_x - 6, 232), zh_parts[0], font=font_title, fill=INK)
+        font_title_2 = fit_font(d, zh_parts[1], 132, text_max_w, font_path)
+        d.text((left_x - 2, 428), zh_parts[1], font=font_title_2, fill=ACCENT_DEEP)
+        en_y = 596
+    else:
+        font_title = fit_font(d, title_zh, 168, text_max_w, font_path)
+        d.text((left_x - 6, 250), title_zh, font=font_title, fill=INK)
+        en_y = 470
+    font_title_en = fit_font(d, title_en, 100, text_max_w, font_path)
+    d.text((left_x, en_y), title_en, font=font_title_en, fill=ACCENT)
 
     # Subtitle (kept short so it stays above the feature chips).
-    draw_text_block(d, subtitle, (left_x, 648), font_sub, INK_SECONDARY,
-                    max_width=1020, line_gap=14)
+    sub_end = draw_text_block(d, subtitle, (left_x, 700), font_sub, INK_SECONDARY,
+                              max_width=1020, line_gap=14)
 
-    # Feature chips.
-    chips = ["多窗口 Multi-window", "中英双语 ZH/EN", "60dp 热区", "16KB 对齐"]
+    # Feature chips (Meme Museum feature set).
+    chips = ["六幅名画 · 三类谜题", "中英双语 ZH/EN", "全程离线 Offline", "60dp 热区"]
     cx = left_x
-    cy = 900
+    cy = max(900, sub_end + 36)
     for chip in chips:
         cw = int(text_width(d, chip, font_chip)) + 56
         ch = 72
@@ -396,11 +425,11 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
             cx = left_x
             cy += 92
         rounded_pill(d, (cx, cy, cx + cw, cy + ch), fill=(255, 255, 255, 235),
-                     outline=(210, 222, 246, 255), width=2, radius=36)
+                     outline=(214, 226, 224, 255), width=2, radius=36)
         d.text((cx + 28, cy + 16), chip, font=font_chip, fill=INK)
         cx += cw + 24
 
-    d.text((left_x, 1300), "github.com/Boulea7/vibelab-starter  ·  Fork · Build · Ship to Vibe Lab",
+    d.text((left_x, 1300), "github.com/Boulea7/meme-museum-xr  ·  抽象名画馆 · 黄团修复师",
            font=font_footer, fill=INK_MUTED)
 
     # Right-side glass frame with screenshot/mock.
@@ -413,15 +442,15 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
 
     # Small floating caption under the frame.
     cap_font = load_font(34, 600, font_path)
-    rounded_pill(d, (1230, 1110, 1760, 1180), fill=INK + (235,), radius=35)
-    d.text((1262, 1126), "主窗口 + 独立第二窗口", font=cap_font, fill=WHITE)
+    rounded_pill(d, (1230, 1110, 1760, 1180), fill=ACCENT + (235,), radius=35)
+    d.text((1262, 1126), "修复台 · 找黄团", font=cap_font, fill=WHITE)
 
     return canvas.convert("RGB")
 
 
 def make_detail(screenshot: Image.Image | None, font_path: Path | None,
                 caption_zh: str, caption_en: str) -> Image.Image:
-    canvas = gradient_bg((W, H), (255, 255, 255), (228, 238, 255)).convert("RGBA")
+    canvas = gradient_bg((W, H), (255, 255, 255), (232, 240, 238)).convert("RGBA")
     add_glows(canvas)
     d = ImageDraw.Draw(canvas)
     font_cap = load_font(92, 700, font_path)
@@ -439,26 +468,37 @@ def make_detail(screenshot: Image.Image | None, font_path: Path | None,
 
 def make_square_poster(icon: Image.Image | None, font_path: Path | None,
                        title_zh: str, title_en: str) -> Image.Image:
-    canvas = gradient_bg((SQUARE, SQUARE), (255, 255, 255), (226, 237, 255)).convert("RGBA")
+    canvas = gradient_bg((SQUARE, SQUARE), (255, 255, 255), (230, 240, 238)).convert("RGBA")
     add_glows(canvas)
     d = ImageDraw.Draw(canvas)
     if icon is not None:
-        icon = cover_fit(icon.convert("RGBA"), 460, 460)
-        mask = Image.new("L", (460, 460), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, 460, 460), radius=104, fill=255)
+        icon = cover_fit(icon.convert("RGBA"), 440, 440)
+        mask = Image.new("L", (440, 440), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, 440, 440), radius=100, fill=255)
         # Soft shadow under icon.
         sh = Image.new("RGBA", (SQUARE, SQUARE), (0, 0, 0, 0))
         sd = ImageDraw.Draw(sh)
-        sd.rounded_rectangle((282, 250, 742, 710), radius=104, fill=(31, 36, 48, 80))
+        sd.rounded_rectangle((292, 190, 732, 630), radius=100, fill=(36, 60, 58, 80))
         sh = sh.filter(ImageFilter.GaussianBlur(30))
         canvas.alpha_composite(sh)
-        canvas.paste(icon, (282, 220), mask)
-    font_title = load_font(118, 700, font_path)
-    font_en = load_font(64, 700, font_path)
-    zh_w = text_width(d, title_zh, font_title)
-    d.text(((SQUARE - zh_w) / 2, 760), title_zh, font=font_title, fill=INK)
-    en_w = text_width(d, title_en, font_en)
-    d.text(((SQUARE - en_w) / 2, 900), title_en, font=font_en, fill=ACCENT)
+        canvas.paste(icon, (292, 150), mask)
+    title_max_w = 940
+    zh_parts = [p.strip() for p in title_zh.split("·") if p.strip()]
+    if len(zh_parts) == 2:
+        font_zh_1 = fit_font(d, zh_parts[0], 118, title_max_w, font_path)
+        font_zh_2 = fit_font(d, zh_parts[1], 118, title_max_w, font_path)
+        d.text((SQUARE / 2, 706), zh_parts[0], font=font_zh_1, fill=INK, anchor="mm")
+        d.text((SQUARE / 2, 838), zh_parts[1], font=font_zh_2, fill=ACCENT_DEEP, anchor="mm")
+        en_center_y = 958
+        en_start = 58
+    else:
+        font_title = fit_font(d, title_zh, 118, title_max_w, font_path)
+        d.text(((SQUARE - text_width(d, title_zh, font_title)) / 2, 760),
+                title_zh, font=font_title, fill=INK)
+        en_center_y = 905
+        en_start = 64
+    font_en = fit_font(d, title_en, en_start, title_max_w, font_path)
+    d.text((SQUARE / 2, en_center_y), title_en, font=font_en, fill=ACCENT, anchor="mm")
     return canvas.convert("RGB")
 
 
@@ -476,21 +516,21 @@ def save_jpg_limited(image: Image.Image, path: Path, max_bytes: int) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate Vibe Lab poster/detail/square JPGs.")
+    parser = argparse.ArgumentParser(description="Generate Meme Museum poster/detail/square JPGs.")
     default_root = Path(__file__).resolve().parent.parent
     parser.add_argument("--root", type=Path, default=default_root)
     parser.add_argument("--out-dir", type=Path, default=None, help="Output directory (default: <root>/store)")
     parser.add_argument("--screenshot", type=Path, default=None, help="Real screenshot PNG/JPG (any size)")
     parser.add_argument("--font", type=Path, default=None, help="TTF/OTF font (default: bundled Noto Sans SC)")
-    parser.add_argument("--title", default="你好，空间", help="Chinese title")
-    parser.add_argument("--title-en", default="Hello Space", help="English title")
+    parser.add_argument("--title", default="抽象名画馆 · 黄团修复师", help="Chinese title")
+    parser.add_argument("--title-en", default="Meme Museum: Blob Restorer", help="English title")
     parser.add_argument(
         "--subtitle",
-        default="最小高质量 PICO Spatial Compose 模板：主窗口 + 独立第二窗口多窗协同，"
-        "中英双语、减少透明度、60dp 热区与 R1001 图标管线。",
+        default="六幅被玩坏的世界名画，三类空间谜题：找黄团、排顺序、拼碎片。"
+        "PICO Spatial 离线可玩，中英双语，存档只留在本机。",
     )
-    parser.add_argument("--caption", default="多窗口协同 · 状态实时同步")
-    parser.add_argument("--caption-en", default="Multi-window spatial app with synced state")
+    parser.add_argument("--caption", default="修复台 · 找出藏在名画里的黄团")
+    parser.add_argument("--caption-en", default="Restore six meme paintings with three puzzle types")
     args = parser.parse_args(argv)
 
     root = args.root.resolve()
@@ -507,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
         screenshot = Image.open(shot_path)
         print(f"[..] using screenshot {shot_path} ({screenshot.size})")
     else:
-        print("[..] no --screenshot given; rendering built-in Hello Space mock placeholder")
+        print("[..] no --screenshot given; rendering built-in mock frame")
 
     poster = make_wide_poster(screenshot, font_path, args.title, args.title_en, args.subtitle)
     detail = make_detail(screenshot, font_path, args.caption, args.caption_en)
@@ -537,7 +577,7 @@ def main(argv: list[str] | None = None) -> int:
     if not ok:
         print("ERROR: poster pipeline verification failed.", file=sys.stderr)
         return 1
-    print("Poster pipeline complete. Replace the mock detail image with a real headset screenshot before submission.")
+    print("Poster pipeline complete. Detail images are produced separately from the verified gameplay captures.")
     return 0
 
 

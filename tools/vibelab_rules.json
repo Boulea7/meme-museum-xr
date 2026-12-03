@@ -177,6 +177,30 @@
       "disk_space_reserve_gb": 15
     }
   },
+  "apk_staleness": {
+    "check_id": "apk_stale",
+    "status_when_stale": "WARN",
+    "blocks_exit_code": false,
+    "compare_apk_mtime_against": [
+      "newest_mtime_of_git_ls_files_source_inputs",
+      "head_commit_time_git_log_minus1_format_ct"
+    ],
+    "take_newest": true,
+    "source_paths": [
+      "app/src",
+      "app/build.gradle.kts",
+      "build.gradle.kts",
+      "settings.gradle.kts",
+      "gradle/libs.versions.toml",
+      "gradle.properties",
+      "vibelab.yaml"
+    ],
+    "non_git_fallback": "filesystem_mtimes_of_source_paths",
+    "skip_when_apk_missing": true,
+    "rebuild_command": "./gradlew assembleRelease",
+    "apk_output_rel": "app/build/outputs/apk/release/app-release-unsigned.apk",
+    "introduced_in_checker_version": "1.2.0"
+  },
   "manifest": {
     "filename": "vibelab.yaml",
     "top_level_sections": ["app", "version", "build"],

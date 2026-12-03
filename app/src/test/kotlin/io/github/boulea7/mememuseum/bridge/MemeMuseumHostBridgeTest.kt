@@ -79,10 +79,13 @@ class MemeMuseumHostBridgeTest {
     fun rejectsPathSeparatorsAndOverlongKeys() {
         assertFalse(BridgePolicy.isAllowedKey("meme-museum:../../etc/passwd"))
         assertFalse(BridgePolicy.isAllowedKey("meme-museum:v1/extra"))
-        val tooLong = "meme-museum:" + "a".repeat(120) // 13 + 120 = 133 > 128
-        assertFalse(BridgePolicy.isAllowedKey(tooLong))
-        val maxLen = "meme-museum:" + "a".repeat(115) // 13 + 115 = 128
-        assertTrue(BridgePolicy.isAllowedKey(maxLen))
+        // KEY_PREFIX "meme-museum:" is 12 chars. MAX_KEY_LENGTH = 128 and the
+        // regex allows at most 127 chars after the first, so the exact upper
+        // bound is prefix + 116 trailing 'a' (12 + 116 = 128).
+        val atMaxLength = "meme-museum:" + "a".repeat(116) // 128 chars
+        assertTrue(BridgePolicy.isAllowedKey(atMaxLength))
+        val oneTooLong = "meme-museum:" + "a".repeat(117) // 129 chars
+        assertFalse(BridgePolicy.isAllowedKey(oneTooLong))
     }
 
     // --- payload size cap ---------------------------------------------------

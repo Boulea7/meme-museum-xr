@@ -17,6 +17,8 @@ vibelab_check.py — PICO Vibe Lab 提交前自检器（仅使用 Python 标准�
                      app/build/outputs/apk/{release/app-release-unsigned.apk,
                      release/app-release.apk, debug/app-debug.apk}；
                      找到即执行 APK 三项检查，找不到则只跑仓库/清单/物料静态检查。
+                     APK 存在时还会执行 apk_stale 时效检查：APK mtime 旧于受跟踪
+                     源码输入或 HEAD 提交时间时给 WARN（不阻断），提示重新构建。
     --json           输出结构化 JSON（便于 CI / 工作流解析）。
 
 退出码: 0 = 无 FAIL（允许 WARN）；1 = 存在 FAIL；2 = 参数/路径错误。
@@ -36,13 +38,14 @@ import re
 import struct
 import subprocess
 import sys
+import time
 import zipfile
 from collections import Counter
 from dataclasses import dataclass, asdict, field
 from pathlib import Path
 from typing import Any, Optional
 
-CHECKER_VERSION = "1.1.0"
+CHECKER_VERSION = "1.2.0"
 RULES_FILENAME = "vibelab_rules.json"
 
 ALIGN_16K = 0x4000
@@ -96,6 +99,7 @@ TITLES: dict[str, str] = {
     "apk_size": "APK 体积",
     "apk_zipalign": "APK zipalign -P 16 校验",
     "apk_native_align": "APK 原生库 16KB ELF 对齐",
+    "apk_stale": "APK 构建时效（APK 是否旧于源码/HEAD）",
 }
 
 
@@ -696,6 +700,160 @@ def auto_detect_apk(repo: Path, manifest_data: Any) -> Optional[Path]:
         if candidate.is_file():
             return candidate.resolve()
     return None
+
+
+# ---------------------------------------------------------------------------
+# APK 构建时效（apk_stale）
+#   背景：检查器只校验 vibelab.yaml  pinned 的 APK，不会构建它。若源码在 APK
+#   构建之后又改过，对齐/ABI/badging 等结论针对的是旧产物，可能让作者提交
+#   过时结果。这里比较 APK mtime 与关键源码输入的最新 mtime / HEAD 提交时间。
+# ---------------------------------------------------------------------------
+
+# 参与时效比较的源码输入（相对 Gradle 根；目录按其中全部文件递归取最新 mtime）。
+STALENESS_SOURCE_PATHS: tuple[str, ...] = (
+    "app/src",
+    "app/build.gradle.kts",
+    "build.gradle.kts",
+    "settings.gradle.kts",
+    "gradle/libs.versions.toml",
+    "gradle.properties",
+    "vibelab.yaml",
+)
+
+# 模板 README / SKILL 文档记载的 release 构建命令（默认无签名 -> unsigned APK）。
+STALENESS_REBUILD_COMMAND = "./gradlew assembleRelease"
+STALENESS_APK_OUTPUT_REL = "app/build/outputs/apk/release/app-release-unsigned.apk"
+
+
+def _git_run(repo: Path, args: list[str], timeout: int = 20) -> Optional[subprocess.CompletedProcess]:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(repo), *args],
+            capture_output=True, timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _newest_fs_input_time(repo: Path, source_paths: tuple[str, ...]) -> tuple[Optional[float], str]:
+    """文件系统口径：给定路径（文件或目录递归）下最新文件的 mtime 与相对路径。"""
+    newest: Optional[float] = None
+    newest_label = ""
+    for rel in source_paths:
+        target = repo / rel
+        files: list[Path] = []
+        if target.is_file():
+            files = [target]
+        elif target.is_dir():
+            for dirpath, dirnames, filenames in os.walk(target):
+                dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+                for name in filenames:
+                    files.append(Path(dirpath) / name)
+        for fp in files:
+            try:
+                mt = fp.stat().st_mtime
+            except OSError:
+                continue
+            if newest is None or mt > newest:
+                newest = mt
+                try:
+                    newest_label = str(fp.relative_to(repo))
+                except ValueError:
+                    newest_label = str(fp)
+    if newest is None:
+        return None, ""
+    return newest, f"文件系统源输入 {newest_label} 的修改时间"
+
+
+def newest_source_input_time(repo: Path,
+                             source_paths: tuple[str, ...] = STALENESS_SOURCE_PATHS
+                             ) -> tuple[Optional[float], str]:
+    """返回 (最新源码输入时间戳（epoch 秒）, 来源说明)。
+
+    Git 仓：用 ``git ls-files -z -- <paths>`` 取这些路径下受跟踪文件的 mtime，
+    再与 ``git log -1 --format=%ct`` 的 HEAD 提交时间取最新。非 git 仓、git
+    不可用或 git 口径拿不到任何时间时，回退为这些路径的文件系统 mtime。
+    所有输入都不存在时返回 (None, "")。
+    """
+    proc = _git_run(repo, ["ls-files", "-z", "--", *source_paths])
+    if proc is not None and proc.returncode == 0:
+        newest_file_ts: Optional[float] = None
+        newest_file_label = ""
+        for raw in proc.stdout.split(b"\x00"):
+            if not raw:
+                continue
+            rel = raw.decode("utf-8", errors="replace")
+            try:
+                mt = (repo / rel).stat().st_mtime
+            except OSError:
+                continue
+            if newest_file_ts is None or mt > newest_file_ts:
+                newest_file_ts, newest_file_label = mt, rel
+
+        head_ts: Optional[float] = None
+        log = _git_run(repo, ["log", "-1", "--format=%ct"])
+        if log is not None and log.returncode == 0:
+            token = log.stdout.decode("utf-8", errors="replace").strip()
+            if re.fullmatch(r"\d{1,12}", token):
+                head_ts = float(int(token))
+
+        candidates: list[tuple[float, str]] = []
+        if newest_file_ts is not None:
+            candidates.append((newest_file_ts, f"受跟踪源文件 {newest_file_label} 的修改时间"))
+        if head_ts is not None:
+            candidates.append((head_ts, "HEAD 提交时间"))
+        if candidates:
+            ts, label = max(candidates, key=lambda item: item[0])
+            return ts, label
+        # git 仓但尚无提交/匹配跟踪文件（如刚 git init）：回退文件系统口径，
+        # 把未跟踪的本地源码 mtime 也纳入比较。
+
+    return _newest_fs_input_time(repo, source_paths)
+
+
+def format_local_time(ts: float) -> str:
+    """epoch 秒 -> 本机时区 'YYYY-MM-DD HH:MM:SS'。"""
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts))
+
+
+def check_apk_staleness(rep: Report) -> None:
+    """APK 与源码输入/HEAD 的时效比较；APK 更旧给 WARN（不影响退出码）。"""
+    apk = rep.apk
+    assert apk is not None and apk.is_file()
+    cfg = rep.rules.get("apk_staleness", {}) if isinstance(rep.rules, dict) else {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+    raw_paths = cfg.get("source_paths")
+    source_paths = tuple(raw_paths) if isinstance(raw_paths, list) and raw_paths else STALENESS_SOURCE_PATHS
+    rebuild_cmd = str(cfg.get("rebuild_command") or STALENESS_REBUILD_COMMAND)
+    apk_output_rel = str(cfg.get("apk_output_rel") or STALENESS_APK_OUTPUT_REL)
+
+    apk_mtime = apk.stat().st_mtime
+    source_ts, source_label = newest_source_input_time(rep.repo, source_paths)
+    if source_ts is None:
+        # 没有任何可比较的源码输入（极端极简夹具）：不额外制造结论。
+        return
+
+    apk_local = format_local_time(apk_mtime)
+    src_local = format_local_time(source_ts)
+    if apk_mtime < source_ts:
+        rep.add(
+            "apk_stale", "WARN",
+            f"pinned APK 早于最新源码输入，对齐/ABI/体积/badging 等 APK 检查可能基于旧构建：\n"
+            f"  APK 时间：{apk_local}（本地时间）\n"
+            f"  最新源码：{src_local}（本地时间，来源：{source_label}）\n"
+            f"源码或 HEAD 提交晚于该 APK，说明 APK 构建后源码又有变更；"
+            f"请重新构建后再提交，不要把旧 APK 的检查结果当作当前源码结论。",
+            f"在 Gradle 工程根执行模板文档的 release 构建命令 `{rebuild_cmd}`"
+            f"（产物 {apk_output_rel}），构建完成后重跑 "
+            f"`python3 -I tools/vibelab_check.py`。",
+        )
+    else:
+        rep.add(
+            "apk_stale", "PASS",
+            f"APK 时间 {apk_local}（本地）不早于最新源码时间 {src_local}"
+            f"（本地，来源：{source_label}），APK 与当前源码输入同步。",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1912,6 +2070,10 @@ def run_checks(repo_path: str | Path, apk_path: Optional[str | Path] = None,
             rep.apk = apk
 
     if apk is not None:
+        # 仅当 APK 真实存在时做时效检查；APK 缺失时保持既有行为
+        # （check_apk 对显式 --apk 缺失给 FAIL，自动探测缺失则根本不会进入）。
+        if apk.is_file():
+            check_apk_staleness(rep)
         check_apk(rep)
 
     return rep

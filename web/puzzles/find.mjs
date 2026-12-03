@@ -195,10 +195,16 @@ export function createFindView({
 
   for (const [index, target] of logic.targets.entries()) {
     const box = markerBox(target, painting);
+    // markerBox gives the UV ellipse's top-left/size. The button is then
+    // center-anchored with translate(-50%,-50%) so the CSS min 60x60 hit
+    // slop (see .find-marker) grows symmetrically around the painted blob
+    // instead of shifting the target center.
+    const centerXPct = Number(box.leftPct) + Number(box.widthPct) / 2;
+    const centerYPct = Number(box.topPct) + Number(box.heightPct) / 2;
     const marker = el('button', 'hit-marker find-marker', {
       type: 'button',
       'data-target-id': target.id,
-      style: `left:${box.leftPct}%;top:${box.topPct}%;width:${box.widthPct}%;height:${box.heightPct}%;`,
+      style: `left:${centerXPct.toFixed(3)}%;top:${centerYPct.toFixed(3)}%;width:${box.widthPct}%;height:${box.heightPct}%;transform:translate(-50%,-50%);`,
       'aria-label': t('aria.findMarker', { n: index + 1, total: logic.total }),
     });
     marker.appendChild(dwellRingSvg());

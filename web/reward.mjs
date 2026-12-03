@@ -8,6 +8,7 @@
 import { formatDate, formatDuration } from './i18n.mjs';
 import { el } from './puzzles/view-util.mjs';
 import { renderShareCardCanvas } from './share-card.mjs';
+import { saveFile } from './download.mjs';
 
 function starRow(stars, { animate = false } = {}) {
   const row = el('span', 'cert-stars-big', { role: 'img', 'aria-label': `★${stars}/3` });
@@ -146,25 +147,28 @@ export function createFinaleOverlay({ root, t, getLocale, audio, onCollection, o
   async function saveImage() {
     if (!stateRef) return;
     const savedNote = q('[data-f="saved"]');
+    const saveBtn = q('[data-f="save"]');
+    if (saveBtn) saveBtn.disabled = true;
     try {
       const off = document.createElement('canvas');
       await renderShareCardCanvas(off, stateRef, getLocale?.() ?? 'zh-CN', t);
       const blob = await new Promise((resolve) => off.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('toBlob failed');
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'meme-museum-restorer-share.png';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      // In the Android host this awaits the MediaStore write confirmation;
+      // in a browser it dispatches the normal PNG download.
+      await saveFile({
+        filename: 'meme-museum-restorer-share.png',
+        mime: 'image/png',
+        blob,
+      });
       savedNote.textContent = t('finale.saved');
       savedNote.hidden = false;
       audio?.certificate?.();
     } catch {
       savedNote.textContent = t('error.loadAsset');
       savedNote.hidden = false;
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
     }
   }
 

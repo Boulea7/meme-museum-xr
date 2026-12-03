@@ -1,6 +1,6 @@
 name: CI
 
-# VibeLab Starter continuous integration.
+# Meme Museum: Blob Restorer continuous integration.
 # Mirrors the PICO Vibe Lab Android Spatial cloud build contract
 # (docs/VIBELAB_RULES.md §3): JDK 17, Gradle wrapper 8.13, AGP 8.13.x,
 # compile/target SDK 35, arm64-v8a only. The cloud signs the release APK itself;
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build-and-check:
-    name: assembleRelease + VibeLab rule checker
+    name: assembleRelease + Android/web tests + VibeLab rule checker
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +27,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Node 20 for the zero-dependency web test suite
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
       - name: Set up Python for the rule checker and asset scripts
         uses: actions/setup-python@v5
@@ -49,16 +54,31 @@ jobs:
       - name: Build release APK (cloud-equivalent, unsigned)
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
+      - name: Run Android host unit tests (bridge policy, download policy, manifest)
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Run web core node:test suite (zero dependencies, no npm install)
+        run: npm test
+
       - name: Run VibeLab rule checker (repo/manifest/media + APK zipalign & 16KB ELF)
         run: python3 tools/vibelab_check.py --apk app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Run tools unit tests (Python isolated mode, stdlib only)
         run: python3 -I -m unittest discover -s tools
 
+      - name: Upload Android unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vibelab-starter-release-apk
+          name: meme-museum-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30

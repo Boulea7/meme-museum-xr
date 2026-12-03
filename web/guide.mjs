@@ -18,6 +18,16 @@
 // whole orchestration is unit-testable with a minimal DOM stub and fake timers.
 import { PAINTINGS } from './catalog.mjs';
 
+// Designed cue metrics (CSS px at the 1280x720 panel). Used only when real
+// layout metrics are unavailable (mini-DOM unit tests / headless stubs); the
+// browser path reads pointer.offsetWidth/Height after applying the placement.
+const POINTER_BLOB_PX = 88;   // the blob SVG is 88x88
+const POINTER_ABOVE_W = 88;   // column-reverse stack width = max(blob, chevron)
+const POINTER_ABOVE_H = 126;  // 88 blob + 36 chevron + 2 gap
+const POINTER_BELOW_H = 104;  // row arrangement fallback
+const POINTER_GAP_ABOVE = 18; // clearance from the target's top edge
+const POINTER_GAP_SIDE = 8;   // clearance from the dock button's left edge
+
 // Inline SVG cues only — no emoji icons, no dark solid strokes (teal/gold on
 // the warm palette, matching style.css guide rings).
 const LAYER_HTML = `
@@ -146,25 +156,40 @@ export function createGuideOverlay(layer, { intervalMs = 100 } = {}) {
     showPointer(el, placement = 'below') {
       if (!pointer || !el) return;
       const r = rectOf(el);
-      const pw = 126;
-      const ph = 104;
+      let place = placement;
+      // Toggle the placement classes FIRST so the cue's real layout matches the
+      // placement (place-left hides the chevron -> 88x88 blob only;
+      // place-above stacks blob + chevron -> ~88x126). Measure the real box
+      // instead of the old fixed 126x104 constants, which anchored the cue
+      // ~50px short of the dock target and overlapped the station marker.
+      pointer.classList.toggle('place-above', place === 'above');
+      pointer.classList.toggle('place-left', place === 'left');
+      pointer.classList.add('show');
+      void pointer.offsetWidth; // force layout before reading metrics
+      const measuredW = pointer.offsetWidth > 0 ? pointer.offsetWidth : 0;
+      const measuredH = pointer.offsetHeight > 0 ? pointer.offsetHeight : 0;
+      const pw = measuredW || (place === 'left' ? POINTER_BLOB_PX : POINTER_ABOVE_W);
+      const ph = measuredH || (place === 'above' ? POINTER_ABOVE_H : POINTER_BELOW_H);
       let left;
       let top;
-      let place = placement;
       if (placement === 'above') {
         left = r.left + r.width / 2 - pw / 2;
-        top = r.top - ph - 14;
+        top = r.top - ph - POINTER_GAP_ABOVE;
       } else if (placement === 'left') {
         // Bottom dock buttons sit near the viewport edge: cue goes to the
         // open side of the button, vertically centred on it. Fall back to
         // above on narrow screens where there is no room to the left.
-        if (r.left - pw - 14 >= 8) {
-          left = r.left - pw - 14;
+        if (r.left - pw - POINTER_GAP_SIDE >= 8) {
+          left = r.left - pw - POINTER_GAP_SIDE;
           top = r.top + r.height / 2 - ph / 2;
         } else {
           place = 'above';
-          left = r.left + r.width / 2 - pw / 2;
-          top = r.top - ph - 14;
+          pointer.classList.toggle('place-above', true);
+          pointer.classList.toggle('place-left', false);
+          const fallbackH = measuredH || POINTER_ABOVE_H;
+          const fallbackW = measuredW || POINTER_ABOVE_W;
+          left = r.left + r.width / 2 - fallbackW / 2;
+          top = r.top - fallbackH - POINTER_GAP_ABOVE;
         }
       } else {
         left = r.left + r.width / 2 - pw / 2;
@@ -172,9 +197,6 @@ export function createGuideOverlay(layer, { intervalMs = 100 } = {}) {
       }
       pointer.style.left = `${Math.round(left)}px`;
       pointer.style.top = `${Math.round(top)}px`;
-      pointer.classList.toggle('place-above', place === 'above');
-      pointer.classList.toggle('place-left', place === 'left');
-      pointer.classList.add('show');
     },
     hidePointer() {
       pointer?.classList.remove('show');
@@ -303,7 +325,12 @@ export function createGuideDirector(deps = {}) {
     const next = resolveNextTarget(stationIndex);
     if (next) {
       overlay?.focus?.(next, { strong: true });
+      // Move the mascot cue onto the next marker instead of leaving it over
+      // the already-caught first target for the whole second-pulse beat.
+      overlay?.showPointer?.(next, 'above');
       mark(next, 'guide-focus-target');
+    } else {
+      overlay?.hidePointer?.();
     }
     arm(releaseStationFocus, 2400);
   }
@@ -332,7 +359,11 @@ export function createGuideDirector(deps = {}) {
     else if (phase === 'firstCatch') arm(enterSecondPulse, 250);
     else if (phase === 'secondPulse') {
       const next = resolveNextTarget(stationIndex);
-      if (next) { overlay?.focus?.(next, { strong: true }); mark(next, 'guide-focus-target'); }
+      if (next) {
+        overlay?.focus?.(next, { strong: true });
+        overlay?.showPointer?.(next, 'above');
+        mark(next, 'guide-focus-target');
+      }
       arm(releaseStationFocus, 2400);
     } else if (phase === 'outro') arm(complete, 1200);
   }

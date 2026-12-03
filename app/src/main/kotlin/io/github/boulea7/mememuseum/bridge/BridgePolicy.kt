@@ -12,7 +12,7 @@ package io.github.boulea7.mememuseum.bridge
 object BridgePolicy {
     const val KEY_PREFIX: String = "meme-museum:"
 
-    /** Maximum accepted key length (the prefix itself is 13 chars). */
+    /** Maximum accepted key length (the prefix `meme-museum:` itself is 12 chars). */
     const val MAX_KEY_LENGTH: Int = 128
 
     /** Maximum `savePut` payload size in UTF-8 bytes: 256 KiB. */

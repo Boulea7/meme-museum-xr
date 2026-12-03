@@ -11,9 +11,12 @@
 #
 # NOTE: build.repo_url points at the working repository name; confirm the
 # final GitHub URL / Commit ID at submission time (the local milestone commit
-# is not pushed by this task). Store artwork under store/ is still the
-# starter-generated placeholder set and must be regenerated with
-# tools/make_icon.py / tools/make_poster.py before the real submission.
+# is not pushed by this task). Store artwork under store/ is original Meme
+# Museum material regenerated on 2026-12-04: store/source/icon-source-1024.png
+# is the game's own yellow-blob vector mark (>=12% alpha margins), the icon
+# set and R1001 3D layers come from tools/make_icon.py, and the poster plus
+# detail-1..7 are built from real 1280x720@DSF2 gameplay captures
+# (2560x1440) via tools/make_poster.py and the capture pipeline.
 # =============================================================================
 
 app:
@@ -36,18 +39,25 @@ app:
   tags:
     - vibelab_server_vibe_app_tag_casual_puzzle
   category: game          # application | game（小写枚举）
-  icon: store/icon-1024.jpg       # 1024x1024 JPG <=4 MiB（当前为模板生成占位图，待替换）
-  landscape: store/poster-2560x1440.jpg   # 2560x1440 JPG <=5 MiB（当前为模板生成占位图，待替换）
-  detail_images:                  # 1-7 张，每张 2560x1440 <=5 MiB
-    - store/detail-1.jpg
+  icon: store/icon-1024.jpg       # 1024x1024 JPG <=4 MiB（本作原创黄团图标，make_icon.py 生成）
+  landscape: store/poster-2560x1440.jpg   # 2560x1440 JPG <=5 MiB（真实找黄团截图 + 本作标题排版）
+  detail_images:                  # 7 张，每张 2560x1440 <=5 MiB，均为真实玩法截图
+    - store/detail-1.jpg          # 标题页：黄团 + 馆内名画背景
+    - store/detail-2.jpg          # 六展厅画廊与引导
+    - store/detail-3.jpg          # 蒙娜丽莎·找黄团（60dp 热区标记）
+    - store/detail-4.jpg          # 星夜·光序序列
+    - store/detail-5.jpg          # 呐喊·碎片拼图
+    - store/detail-6.jpg          # 修复证书
+    - store/detail-7.jpg          # 终章分享卡（六幅全修复 18/18）
   videos: []                      # 选填，最多 3 个 {file, cover}，MP4 1080p/1440p <=500 MiB
 
 version:
   name: "0.1.0"                   # 1-50 字符，用户可见的版本名
   notes: |
-    首个 Vibe Lab Android 宿主版本：把无依赖 ES-module + three.js 的 Web 核心（三类谜题、中英双语、存档、CC0 音频、证书与分享卡）装入 PICO Spatial Compose 平面面板。WebViewAssetLoader 经 https://appassets.androidplatform.net/ 离线加载 web/ 构建同步产物，关闭文件/内容访问与多窗口，拦截外部导航；新增 MemeMuseumHost 安全桥（getLocale、saveGet、savePut、vibrate；key 限定 meme-museum: 前缀、载荷 256KiB、震动上限 100ms），Web 侧特性检测后用桥存档并回退 localStorage；返回/菜单键经 evaluateJavascript 映射 web 的 __mmPause 暂停入口；新增 Kotlin JVM 单测与 web node:test 用例；Gradle 构建时同步 web/ 到 assets，git 中不提交第二份副本。
+    首个 Vibe Lab Android 宿主版本：无依赖 ES-module + three.js 的 Web 核心（三类谜题、中英双语、存档、CC0 音频、证书与分享卡）装入 PICO Spatial Compose 平面面板，WebViewAssetLoader 经 https://appassets.androidplatform.net/ 离线加载 web/ 同步产物，不申请 INTERNET；MemeMuseumHost 安全桥仅四方法（getLocale/saveGet/savePut/vibrate，key 限 meme-museum: 前缀、128 字符、载荷 256KiB、震动 0–100ms），Web 特性检测后用桥存档并回退 localStorage；返回/菜单键映射 __mmPause。
+    评审修复轮：声明 VIBRATE，震动优先 PICO LocalHandControllerHaptic 自定义脉冲、系统 Vibrator 兜底；Activity 转发前后台生命周期并派发 meme-background/foreground；文件选择器接通 JSON 导入，导出与分享卡经 data-URL + MediaStore.Downloads 真实写入 Download/MemeMuseum 并回调，成功才提示；菜单键过滤 repeatCount；新增应用内中英隐私政策（PRIVACY.md）；切语言实时刷新计数；文字档位随 --text-scale 全阶梯缩放；1280x720 可点区域均 >=60px，引导指针按实测定位；图标/R1001 三层、海报与 7 张详情图换成本作原创素材与真实截图；CI 增加 testDebugUnitTest 与 npm test。Web 109、Kotlin 24、Python 44 测试全绿，vibelab_check v1.2.0 PASS 0 WARN；真机手柄/头显验收待授权（本轮未执行 adb）。
   # contact_email 暂不填写（仓库公开，不写入真实邮箱）；提交表单时由创作者本人提供。
-  # review_notes: "Test path: launch -> title start -> choose station -> play one puzzle -> Back opens pause -> resume"
+  review_notes: "Test path: 启动 -> 开始修复 -> 画廊选站 -> 三类谜题各玩一关 -> 返回/菜单键开暂停 -> 设置切 English/文字特大/重看引导 -> 设置内导出存档（Download/MemeMuseum）与导入 -> 终章保存分享图片。验证：JAVA_HOME=temurin-21 ./gradlew --offline assembleDebug testDebugUnitTest（Kotlin 单测全绿）、npm test（node:test 全绿）、python3 -I tools/vibelab_check.py（PASS，0 WARN）、python3 -I -m unittest discover -s tools（44 tests OK）；1280x720 CDP 审计全部可见控件 getBoundingClientRect >=60px、--text-scale=1.3 字号精确 1.3x 且无横向溢出。真机手柄震动因任务约束未执行 adb/头显验证，代码按 PICO Spatial SDK 6.3.4 的 LocalHandControllerHaptic 官方 API 接入并带系统 Vibrator 兜底。"
 
 build:
   # 与本地仓库目录同名的 GitHub 地址；若最终建仓名不同，提交前更新。

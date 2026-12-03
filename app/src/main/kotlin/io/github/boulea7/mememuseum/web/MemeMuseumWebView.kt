@@ -3,8 +3,11 @@ package io.github.boulea7.mememuseum.web
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -20,10 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
+import com.pico.spatial.ui.platform.LocalHandControllerHaptic
 import io.github.boulea7.mememuseum.bridge.MemeMuseumHostBridge
 import io.github.boulea7.mememuseum.bridge.SharedPreferencesKeyValueStore
+import io.github.boulea7.mememuseum.bridge.SpatialControllerHapticDriver
 import io.github.boulea7.mememuseum.bridge.SystemLocaleProvider
 import io.github.boulea7.mememuseum.bridge.SystemVibratorHapticDriver
+import io.github.boulea7.mememuseum.platform.LaunchActivity
+import io.github.boulea7.mememuseum.platform.findActivity
 
 /** Virtual origin served by [WebViewAssetLoader]; the bundled web core lives at its root. */
 const val ASSET_HOST: String = "appassets.androidplatform.net"
@@ -94,6 +101,9 @@ fun MemeMuseumWebView(
     onWebViewReady: (WebView?) -> Unit = {},
 ) {
     val context = LocalContext.current
+    // The hosting LaunchActivity owns the file-chooser Activity result and the
+    // lifecycle forwarding; null in previews where the context is not an Activity.
+    val activity = remember(context) { context.findActivity() as? LaunchActivity }
     val assetLoader = remember(context) {
         // Root path handler: https://appassets.androidplatform.net/index.html
         // maps to assets/index.html (PathMatcher strips the leading "/").
@@ -102,10 +112,16 @@ fun MemeMuseumWebView(
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(context))
             .build()
     }
-    val bridge = remember(context) {
+    // PICO OS 6 controller LRA haptics (LocalHandControllerHaptic); the system
+    // Vibrator driver is the fallback and the manifest declares VIBRATE for it.
+    val controllerHaptic = LocalHandControllerHaptic.current
+    val bridge = remember(context, controllerHaptic) {
         MemeMuseumHostBridge(
             store = SharedPreferencesKeyValueStore(context),
-            haptics = SystemVibratorHapticDriver(context),
+            haptics = SpatialControllerHapticDriver(
+                platformHaptic = controllerHaptic,
+                fallback = SystemVibratorHapticDriver(context),
+            ),
             locale = SystemLocaleProvider(context),
         )
     }
@@ -192,6 +208,27 @@ fun MemeMuseumWebView(
                         return true
                     }
                 }
+
+                // File import: the settings "Import save" <input type=file>
+                // needs a WebChromeClient; the Activity launches the system
+                // document picker and returns the selected JSON Uri[].
+                webChromeClient = object : WebChromeClient() {
+                    override fun onShowFileChooser(
+                        view: WebView?,
+                        filePathCallback: ValueCallback<Array<Uri>>?,
+                        fileChooserParams: FileChooserParams?,
+                    ): Boolean {
+                        val callback = filePathCallback ?: return false
+                        val params = fileChooserParams ?: return false
+                        val hostActivity = activity ?: return false
+                        return hostActivity.launchFileChooser(callback, params)
+                    }
+                }
+
+                // File export / share-card save: the web core routes host
+                // downloads as data: URLs; the listener writes them to
+                // MediaStore.Downloads/MemeMuseum and reports back to the page.
+                setDownloadListener(HostDownloadListener(this, viewContext))
 
                 loadUrl(INDEX_URL)
                 webViewRef = this

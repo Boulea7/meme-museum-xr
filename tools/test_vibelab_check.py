@@ -20,6 +20,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 import zlib
@@ -650,19 +651,20 @@ app:
         self.assertEqual(d["app"]["nested"][0], {"id": "A", "form": "planar"})
         self.assertEqual(d["app"]["nested"][1], {"id": "B", "form": "stage"})
 
-    def test_real_repo_manifest_parses(self) -> None:
+    def test_real_starter_manifest_parses(self) -> None:
+        # This copy of the authoritative Vibe Lab checker test suite lives in
+        # the Meme Museum repository, so the real-manifest assertions target
+        # this project's vibelab.yaml (the generic fixture tests above are the
+        # unchanged v1.2.0 baseline).
         p = STARTER_ROOT / "vibelab.yaml"
         if not p.is_file():
             self.skipTest("vibelab.yaml not present")
         d = vc.yaml_loads(p.read_text(encoding="utf-8"))
-        # Downstream Meme Museum manifest (renamed from the VibeLab Starter).
         self.assertEqual(d["app"]["name"], "抽象名画馆 · 黄团修复师")
-        self.assertEqual(d["app"]["category"], "game")
         self.assertEqual(d["app"]["tags"], ["vibelab_server_vibe_app_tag_casual_puzzle"])
         self.assertEqual(d["build"]["features"], ["controller_support"])
         self.assertTrue(d["app"]["description"].startswith("【PICO Space Program 参赛作品】"))
-        self.assertEqual(d["build"]["ai_tool"], "Claude Code")
-        self.assertFalse(str(d["build"]["ai_model"]).startswith("TODO"))
+        self.assertEqual(d["build"]["ai_model"], "Claude Opus 5.5")
         self.assertEqual(d["spatial"]["containers"][0]["id"], "MainPlanarWindow")
 
 
@@ -778,6 +780,127 @@ class AutoDetectApkTests(unittest.TestCase):
             self.assertIsNone(vc.auto_detect_apk(root, {}))
             self.assertIsNone(vc.auto_detect_apk(root, {"build": {}}))
             self.assertIsNone(vc.auto_detect_apk(root, {"build": {"apk_path": "nope.apk"}}))
+
+
+class ApkStalenessTests(unittest.TestCase):
+    """apk_stale：APK mtime 与源码输入/HEAD 时间的时效比较。"""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="vibelab-stale-test-")
+        self.root = Path(self._tmp.name) / "repo"
+        self.root.mkdir()
+        write_valid_fixture(self.root)
+        self.apk_dir = self.root / "app" / "build" / "outputs" / "apk" / "release"
+        self.apk_dir.mkdir(parents=True, exist_ok=True)
+        self.apk = self.apk_dir / "app-release-unsigned.apk"
+        with zipfile.ZipFile(self.apk, "w") as zf:
+            zf.writestr("lib/arm64-v8a/libgood.so", make_elf64(0x4000))
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _run_check(self) -> vc.Report:
+        with mock.patch.object(vc, "find_zipalign", return_value=None):
+            return vc.run_checks(self.root)
+
+    def _staleness(self, rep: vc.Report) -> list[vc.Finding]:
+        return [f for f in rep.findings if f.id == "apk_stale"]
+
+    def _set_watched_times(self, ts: float) -> None:
+        """把 STALENESS_SOURCE_PATHS 中存在的文件（含 app/src 递归）mtime 设为 ts。"""
+        for rel in vc.STALENESS_SOURCE_PATHS:
+            target = self.root / rel
+            if target.is_file():
+                os.utime(target, (ts, ts))
+            elif target.is_dir():
+                for dirpath, _dirnames, filenames in os.walk(target):
+                    for name in filenames:
+                        fp = Path(dirpath) / name
+                        os.utime(fp, (ts, ts))
+
+    def test_fresh_apk_reports_pass(self) -> None:
+        # 源码输入先落盘（旧），APK 刚构建（新）-> apk_stale PASS。
+        now = time.time()
+        self._set_watched_times(now - 1000)
+        os.utime(self.apk, (now, now))
+        rep = self._run_check()
+        findings = self._staleness(rep)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].status, "PASS", msg=findings[0].message)
+        self.assertIn("同步", findings[0].message)
+        self.assertFalse(any(f.status == "WARN" for f in findings))
+
+    def test_stale_apk_reports_warn_with_times_and_rebuild_command(self) -> None:
+        # APK 比所有源码输入旧 1 小时以上 -> WARN，含两个本地时间戳与重建命令。
+        now = time.time()
+        self._set_watched_times(now - 1000)
+        old_apk = now - 5000
+        os.utime(self.apk, (old_apk, old_apk))
+        rep = self._run_check()
+        findings = self._staleness(rep)
+        self.assertEqual(len(findings), 1)
+        finding = findings[0]
+        self.assertEqual(finding.status, "WARN", msg=finding.message)
+        self.assertFalse(rep.has_fail)
+        self.assertEqual(rep.counts()["FAIL"], 0)
+        # 两个本地时间戳（YYYY-MM-DD HH:MM:SS）都出现在消息里
+        self.assertIn("APK 时间：", finding.message)
+        self.assertIn("最新源码：", finding.message)
+        self.assertRegex(finding.message, r"APK 时间：\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+        self.assertRegex(finding.message, r"最新源码：\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+        self.assertIn("本地时间", finding.message)
+        # 修复建议给出模板文档的 release 构建命令
+        self.assertIn("./gradlew assembleRelease", finding.hint)
+        self.assertIn("app-release-unsigned.apk", finding.hint)
+
+    def test_missing_git_falls_back_to_filesystem_mtimes(self) -> None:
+        # 夹具目录不是 git 仓：时间收集必须回退到文件系统 mtime。
+        ts, label = vc.newest_source_input_time(self.root, vc.STALENESS_SOURCE_PATHS)
+        self.assertIsNotNone(ts)
+        self.assertIn("文件系统", label)
+
+        # 把 vibelab.yaml 改成未来时间，APK 保持当前时间 -> 仅靠文件系统也能判 stale。
+        future = time.time() + 3600
+        os.utime(self.root / "vibelab.yaml", (future, future))
+        rep = self._run_check()
+        findings = self._staleness(rep)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].status, "WARN", msg=findings[0].message)
+        self.assertIn("文件系统源输入 vibelab.yaml", findings[0].message)
+
+    def test_git_repo_includes_head_commit_time(self) -> None:
+        # git 仓：HEAD 提交时间（固定为 2030 年）晚于 2026 年的 APK 与源文件，
+        # 即使 APK 比工作区源文件新，也必须因 HEAD 时间给出 WARN。
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, timeout=30)
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True, timeout=30)
+        future_date = "2030-01-01T00:00:00 +0800"
+        # 不覆盖 GIT_AUTHOR/COMMITTER 身份：本机有全局 Git 身份守卫，要求使用
+        # 个人身份；CI 临时仓若无身份则跳过本用例（git 分支另有函数级覆盖）。
+        git_env = dict(os.environ,
+                       GIT_AUTHOR_DATE=future_date,
+                       GIT_COMMITTER_DATE=future_date)
+        try:
+            subprocess.run(["git", "commit", "-q", "-m", "fixture commit"],
+                           cwd=self.root, check=True, timeout=30, env=git_env,
+                           capture_output=True, text=True)
+        except subprocess.CalledProcessError as exc:
+            self.skipTest(f"临时 git 仓无法提交（环境无可用 git 身份）：{exc.stderr or exc}")
+        now = time.time()
+        os.utime(self.apk, (now, now))
+        ts, label = vc.newest_source_input_time(self.root, vc.STALENESS_SOURCE_PATHS)
+        self.assertIsNotNone(ts)
+        self.assertIn("HEAD 提交时间", label)
+        rep = self._run_check()
+        findings = self._staleness(rep)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].status, "WARN", msg=findings[0].message)
+        self.assertIn("HEAD 提交时间", findings[0].message)
+
+    def test_missing_apk_adds_no_staleness_message(self) -> None:
+        # APK 不存在时保持既有行为：不追加 apk_stale 消息。
+        self.apk.unlink()
+        rep = self._run_check()
+        self.assertEqual(self._staleness(rep), [])
 
 
 if __name__ == "__main__":

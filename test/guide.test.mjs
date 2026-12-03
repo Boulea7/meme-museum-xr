@@ -179,7 +179,54 @@ test('shipped index.html wires the replay-guide settings button with a 60px hit 
   assert.ok(html.includes('data-i18n="settings.replayGuide"'));
   const css = readFileSync(path.join(here, '..', 'web', 'style.css'), 'utf8');
   const rule = css.slice(css.indexOf('.guide-replay-btn {'), css.indexOf('}', css.indexOf('.guide-replay-btn {')));
-  assert.match(rule, /min-height:\s*60px/);
+  // The 60dp standard is expressed via the --hit token (defined as 60px).
+  assert.match(css, /--hit:\s*60px/);
+  assert.match(rule, /min-height:\s*(60px|var\(--hit\))/);
   // The self-hosted serif @font-face points at the committed subset.
   assert.match(css, /@font-face[\s\S]*?NotoSerifSC-subset\.woff2/);
+});
+
+test('second pulse re-anchors the pointer cue onto the next target', () => {
+  const h = setupDirector();
+  const { director, timers, overlay } = h;
+  const pointerCalls = [];
+  const originalShowPointer = overlay.showPointer.bind(overlay);
+  overlay.showPointer = (el, placement) => {
+    pointerCalls.push({ id: el?.dataset?.targetId ?? null, placement });
+    return originalShowPointer(el, placement);
+  };
+
+  director.start();
+  director.notifyStation(0);
+  timers.runNext(); // 620ms station cue: pointer on p1-big, above
+  assert.ok(pointerCalls.some((c) => c.id === 'p1-big' && c.placement === 'above'));
+
+  director.notifyPatch('p1', { found: ['p1-big'] }, p1State(['p1-big']));
+  timers.runNext(); // 950ms -> enterSecondPulse: pointer must move to p1-m1
+  assert.equal(director.phase, 'secondPulse');
+  assert.ok(
+    pointerCalls.some((c) => c.id === 'p1-m1' && c.placement === 'above'),
+    'pointer cue re-anchored to the next marker instead of lingering on the caught one',
+  );
+  director.cancel();
+});
+
+test('showPointer anchors the above cue from the real measured pointer box', () => {
+  const h = setupDirector();
+  const { layer, overlay } = h;
+  const pointer = layer.querySelector('[data-guide="pointer"]');
+  const target = doc.createElement('button');
+  target.getBoundingClientRect = () => ({
+    x: 348, y: 348, left: 348, top: 348, right: 408, bottom: 408, width: 60, height: 60,
+  });
+  // Real layout metrics for the place-above column-reverse stack.
+  pointer.offsetWidth = 88;
+  pointer.offsetHeight = 126;
+
+  overlay.showPointer(target, 'above');
+  // top = 348 - 126 - 18 (gap) = 204; left = 348 + 30 - 44 = 334.
+  assert.equal(pointer.style.top, '204px');
+  assert.equal(pointer.style.left, '334px');
+  assert.ok(pointer.classList.contains('place-above'));
+  assert.ok(pointer.classList.contains('show'));
 });

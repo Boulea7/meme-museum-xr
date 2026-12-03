@@ -89,7 +89,7 @@ vendored three.js r174，无打包器、无 npm 运行时依赖），并附带�
 只需要一个静态文件服务器（ES Modules 不能用 `file://` 直接打开）：
 
 ```sh
-cd /Users/ln/Developer/Personal/meme-museum-xr
+# 在仓库根目录启动（ES Modules 不能用 file:// 直接打开）
 python3 -m http.server 8080 --bind 127.0.0.1 --directory web
 # 浏览器打开 http://127.0.0.1:8080/
 ```
@@ -109,14 +109,21 @@ npm test
 # 等价于：node --test test/*.test.mjs   （需要 Node.js >= 20）
 ```
 
-当前 **95 个 Web 测试全部通过**，覆盖：存档 schema / 迁移 / 损坏备份、i18n 键 parity 与
-zh-CN 默认、dwell 状态机、三类谜题核心（椭圆命中与 600 ms  dwell、洗牌可解性与吸附、
+当前 **109 个 Web 测试全部通过**（`node --test test/*.test.mjs`，Node ≥ 20；
+数量随用例增长，以 `npm test` 输出为准），覆盖：存档 schema / 迁移 / 损坏备份、
+i18n 键 parity（zh/en 各 233 键）与 zh-CN 默认、dwell 状态机、三类谜题核心（椭圆命中与 600 ms  dwell、洗牌可解性与吸附、
 序列顺序与错误记录）、碎片坐标约定（板边单位 vs 格子锚点）与 `artW` 半径、程序化涂鸦
 几何与画中编辑点对齐、黄团动画时钟、分享卡数据、目录 / 素材接线与音频图节点释放，
 以及 `web/host.mjs` 的桥特性检测、locale 归一化、宿主存储适配器与 `hostVibrate` 钳制
-（含与 `state.mjs` 存档/清档的往返集成）。Android 桥策略另有 Kotlin JVM 单测
-（`app/src/test/.../bridge/MemeMuseumHostBridgeTest.kt`，覆盖 key 校验、256 KiB 上限、
-100 ms 震动上限与故障兜底）。
+（含与 `state.mjs` 存档/清档的往返集成）；本轮新增 `web/download.mjs` 的 data-URL
+宿主下载协议与成功/失败回调、引导指针实测定位与第二目标跟随、语言切换后谜题计数
+刷新（zh→en DOM 断言）、60 px 热区与 `--hit` / `--text-scale` 样式契约等用例。
+Android 侧另有 **24 个 Kotlin JVM 单测**（无 Robolectric）：
+`bridge/MemeMuseumHostBridgeTest`（14 个，key 校验、128 字符边界、256 KiB 上限、
+100 ms 震动上限与故障兜底）、`bridge/HapticCuePolicyTest`（脉冲时长钳制）、
+`web/HostDownloadPolicyTest`（data-URL 解析、文件名消毒）与
+`platform/ManifestPermissionTest`（断言 `VIBRATE` 已声明且无 `INTERNET`）。
+Vibe Lab 自检器自带 **44 个 Python unittest**（`python3 -I -m unittest discover -s tools`）。
 
 ## Android 宿主与 Vibe Lab 构建
 
@@ -141,8 +148,30 @@ git 中不保存第二份 Web 副本，云构建也不需要 Node。
   （key 必须以 `meme-museum:` 开头且字符集受限、长度 ≤128；UTF-8 载荷 ≤256 KiB；
   空串表示删除）、`vibrate(ms)`（钳制到 0–100 ms）。桥不暴露 `openXR`，Web 侧
   `#btn-xr` 仅在检测到真正的 `openXR` 函数时才显示，当前里程碑保持隐藏。
+- 震动链路：Manifest 声明普通权限 `android.permission.VIBRATE`（安装时授予、无运行时
+  弹窗、不涉及数据访问；仍不申请 `INTERNET`）。生产 `HapticDriver` 优先经 PICO Spatial
+  的 `LocalHandControllerHaptic` 向右手柄发送 `HandControllerHapticType.custom(level=42,
+  frequency=180Hz, duration=clamp(ms,5..200))`（再经 SDK `coerceToValidRange()`），
+  平台 Local 缺失或调用失败时回退到系统 `Vibrator`；时长策略在纯 Kotlin
+  `HapticCuePolicy` 中并由单测覆盖，桥的 0–100 ms 钳制不变。真机手柄马达表现待头显
+  验收（本任务约束不对头显执行 adb）。
+- 生命周期转发：`LaunchActivity.onPause()` 先向 Web 派发
+  `window.dispatchEvent(new Event('meme-background'))`，再 `WebView.onPause()` +
+  `pauseTimers()`；`onResume()` 先 `onResume()` + `resumeTimers()`，再派发
+  `meme-foreground`，与 `web/lifecycle.mjs` 的门控契约对应；所有 WebView 调用带
+  空视图保护，并与返回键 250 ms 合并、`onDestroy` 清理共存。
+- 文件动作闭环（导出存档 / 导入 JSON / 保存分享卡 PNG）：`WebChromeClient.onShowFileChooser`
+  经 Activity Result 旧版 `startActivityForResult` + `FileChooserParams.parseResult`
+  把 `Uri[]` 回给 Web 的 `<input type=file>`；`DownloadListener` 接收 `web/download.mjs`
+  构造的 `data:` URL（内含 filename / mmtoken / base64），由 `HostDownloadListener` 在
+  单线程守护执行器中经 `MediaStore.Downloads`（minSdk 32，无需存储权限）写入
+  `Download/MemeMuseum/`（`IS_PENDING` 事务、失败删除并回传错误），再
+  `evaluateJavascript("window.__mmDownloadResult(...)")` 回调；Web 侧只有收到
+  `ok:true` 才提示成功，失败显示错误，不再出现「假保存」。data-URL 解析与文件名消毒
+  由 `HostDownloadPolicy` 纯 JVM 单测覆盖。
 - 返回键（Android 13+ `OnBackInvokedCallback` 与 API 32 `onBackPressed` 双路径，
-  带 250 ms 合并）与菜单键（`KEYCODE_MENU` / `KEYCODE_BUTTON_START`）通过
+  带 250 ms 合并）与菜单键（`KEYCODE_MENU` / `KEYCODE_BUTTON_START`，且只处理
+  `repeatCount == 0` 的首次按下）通过
   `evaluateJavascript("window.__mmPause()")` 映射到 Web 暂停菜单：JS 返回 `true`
   表示已关闭最上层模态或打开暂停；返回 `false`（标题画面）时宿主 `finish()`。
 
@@ -166,10 +195,27 @@ python3 -I -m unittest discover -s tools
 ```
 
 `vibelab.yaml` 是 Vibe Lab / `pico-release-cli` 清单底稿；`tools/vibelab_check.py`
-是纯标准库自检器（仓库结构、工具链、包名、清单枚举/长度、物料规格、APK zipalign 与
-16 KB ELF 对齐）。提交前还需用 `tools/make_icon.py` / `tools/make_poster.py` 把
-`store/` 里的模板占位物料替换为本作图标与海报，并由创作者本人核对 GitHub URL、
-Commit ID 与 AI 字段。
+（v1.2.0，与 `vibelab_rules.json`、`test_vibelab_check.py` 成套）是纯标准库自检器
+（仓库结构、工具链、包名、清单枚举/长度、物料规格与精确尺寸、APK zipalign 与
+16 KB ELF 对齐、`apk_stale` 等）。`store/` 物料已全部换成本作原创素材：
+`tools/make_icon.py --accent '#2E7D7B'` 从 `store/source/icon-source-1024.png`
+（原创黄团矢量、alpha 边距 ≥18%）生成图标与 R1001 三层；`tools/make_poster.py`
+用真实 2560×1440 玩法截图生成海报与方形图；`detail-1..7.jpg` 为七张真实玩法
+截图（标题 / 画廊 / 找黄团 / 序列 / 拼图 / 证书 / 全修复终章 18/18）。提交前仍需
+创作者本人核对 GitHub URL、Commit ID 与 AI 字段，并在真实 PICO 头显上做一次
+手柄震动与安装验收（本任务期间用户正在使用头显，未执行任何 adb）。
+
+## 隐私与离线
+
+游戏全程离线：不申请 `INTERNET` 权限，无账号、无分析 / 广告 / 崩溃上报 SDK，
+不收集任何个人信息。进度与设置只保存在应用私有 SharedPreferences（Android）或
+`localStorage`（浏览器），`allowBackup=false`；导出 / 导入仅经用户主动选择的
+JSON 文件与 `Download/MemeMuseum/` 目录。唯一的额外权限是 `VIBRATE`（本地触觉
+提示，普通权限）。完整中英双语隐私政策见 [PRIVACY.md](PRIVACY.md)，应用内
+「素材与许可 → 隐私政策」与设置中的入口可直接查看；清除全部进度可在设置内
+两次确认完成，卸载即删除全部本地数据。联系方式仅为公开仓库的
+[GitHub Issues](https://github.com/Boulea7/meme-museum-xr/issues)，仓库内不写
+真实邮箱 / 姓名 / 序列号 / 内网地址。
 
 ## 目录结构（节选）
 
@@ -189,28 +235,34 @@ web/
   vandal.mjs        # 运行时涂鸦 Canvas：PD 底图 + 矢量黄团编辑
   mascot.mjs        # 3D 黄团 rig（挤压拉伸、帽子、画框探头、庆祝）
   puzzle-stage.mjs  # 修复台外壳 + 修复电影（提交幂等、暂停冻结、安全兜底）
-  reward.mjs        # 证书侧栏 + 全修复终章
-  lifecycle.mjs     # 页面可见性门控
+  reward.mjs        # 证书侧栏 + 全修复终章 + 分享卡保存
+  download.mjs      # 浏览器 Blob 下载与宿主 data-URL/MediaStore 下载协议（结果回调）
+  lifecycle.mjs     # 页面可见性门控（含宿主 meme-background/foreground 事件）
   puzzles/          # find.mjs / sequence.mjs / tiles.mjs / view-util.mjs（DOM 视图）
   vendor/           # three.js r174 ESM（MIT）；three.module.min.js 与 three.core.min.js
                     # 是拆分构建，二者必须同时存在，切勿删除 core
   art/              # 六幅 PD 画作、CC0 环境 / 模型 / 音频；CREDITS.json 台账
-test/               # node:test 套件（95 个测试，含 host.test.mjs 桥契约）
+test/               # node:test 套件（109 个测试，含 host/download/stage-counter 契约）
 app/                # Android Spatial 宿主（Kotlin + Compose）
   build.gradle.kts  #   工具链 + syncWebAssets（构建时把 web/ 同步进 assets）
   src/main/kotlin/io/github/boulea7/mememuseum/
     MemeMuseumApp.kt        # DefaultWindowContainer 面板（1280x720 dp，GDD §10）
-    platform/LaunchActivity.kt   # SpatialLaunchActivity + 返回/菜单键 → __mmPause
+    platform/LaunchActivity.kt   # SpatialLaunchActivity + 返回/菜单键 + 生命周期 + 文件选择器
     platform/SpatialApplication.kt
-    web/MemeMuseumWebView.kt     # WebViewAssetLoader + 安全策略 + Spatial 可见性兜底
+    web/MemeMuseumWebView.kt     # WebViewAssetLoader + 安全策略 + Spatial 可见性兜底 + 下载监听
+    web/HostDownloadListener.kt  # MediaStore.Downloads 写入 + __mmDownloadResult 回调
+    web/HostDownloadPolicy.kt    # data-URL 解析 / 文件名消毒（纯策略，JVM 单测）
     bridge/BridgePolicy.kt       # key 前缀 / 256KiB / 100ms 纯策略（JVM 单测）
     bridge/MemeMuseumHostBridge.kt  # @JavascriptInterface 四方法
+    bridge/HapticCuePolicy.kt    # 震动时长→level/frequency/duration 纯策略
+    bridge/SpatialControllerHapticDriver.kt  # PICO LocalHandControllerHaptic + Vibrator 兜底
     bridge/AndroidHostServices.kt   # SharedPreferences / Vibrator / Locale
-  src/test/.../bridge/      # 14 个 Kotlin JVM 单测
+  src/test/.../            # 24 个 Kotlin JVM 单测（bridge/web/platform）
 vibelab.yaml        # Vibe Lab / pico-release-cli 清单（app/version/build/spatial）
-tools/              # 素材采集 / 处理 / 台账脚本；vibelab_check.py + vibelab_rules.json
-                    # （Vibe Lab 自检器与 39 个 Python 自测）；rename_package.py / make_*
-store/              # Vibe Lab 物料（当前为模板生成占位图，提交前用 make_icon/make_poster 替换）
+PRIVACY.md          # 中英双语隐私政策（离线 / 无 INTERNET / 仅 VIBRATE）
+tools/              # 素材采集 / 处理 / 台账脚本；vibelab_check.py v1.2.0 + vibelab_rules.json
+                    # + test_vibelab_check.py（44 个 Python 自测）；rename_package.py / make_*
+store/              # Vibe Lab 物料：原创图标 / 海报 / 方形图 + 7 张真实玩法详情截图
 docs/               # GDD.md（设计基线）、TECH_NOTES.md、VIBELAB_RULES.md、media/（QA 截图）
 ```
 
@@ -242,10 +294,14 @@ docs/               # GDD.md（设计基线）、TECH_NOTES.md、VIBELAB_RULES.m
 - **Android 宿主 / Vibe Lab 打包（本里程碑已完成）**：仓库根即单 Application Gradle
   工程，Spatial Compose 面板内 WebView 经 WebViewAssetLoader 离线加载 `web/`（构建时
   同步，无第二份副本、无构建期 Node），`MemeMuseumHost` 安全桥提供 locale / 私有存档 /
-  钳制震动，返回与菜单键映射 `__mmPause`；`assembleDebug testDebugUnitTest`、
-  `assembleRelease`、`npm test` 与 `tools/vibelab_check.py` 均通过。剩余的真机 / ADB
-  验收（用户正在使用头显，本任务不执行任何 adb）、`store/` 品牌物料替换与 GitHub
-  建仓 / Commit 提交是单独授权的后续步骤。
+  钳制震动（生产优先 PICO `LocalHandControllerHaptic`，系统 Vibrator 兜底，已声明
+  `VIBRATE`），返回与菜单键映射 `__mmPause` 并转发前后台生命周期，文件导入 / 导出 /
+  分享卡保存经 WebChromeClient 与 MediaStore 真实落盘；`assembleDebug testDebugUnitTest`
+  （24 个 Kotlin 测试）、`npm test`（109 个 Web 测试）、JDK17 `assembleRelease` 与
+  `tools/vibelab_check.py`（v1.2.0，0 WARN）均通过；`store/` 图标 / 海报 / 7 张详情图
+  已全部换成本作原创素材与真实截图，`PRIVACY.md` 与应用内隐私入口齐备。剩余的真机 / ADB
+  验收（用户正在使用头显，本任务不执行任何 adb；含手柄马达与安装运行）与 GitHub
+  建仓 / Commit 推送是单独授权的后续步骤（本任务只本地提交，不 push）。
 - **M4 性能与稳定**：墙面大图纹理降采样与共享解码、压缩纹理、光照预算（本轮已把常驻
   17 盏灯收敛为活动画站 2 盏聚光、非活动站灯光与铭牌隐藏）、自适应分辨率、30 分钟
   自动修复浸泡测试与真机 72 fps 验收。
@@ -277,30 +333,46 @@ corrupt-save backup); zh-CN is the default language with full en-US parity
 (`?lang=en` / `?lang=zh`).
 
 Run it with `python3 -m http.server 8080 --bind 127.0.0.1 --directory web` and
-open <http://127.0.0.1:8080/> (or `npm run serve`). Tests: `npm test` — 95
-`node:test` cases covering the DOM-free logic cores, i18n parity, save schema,
-vandal-art geometry and the host-bridge adapter; plus 14 Kotlin JVM tests for the
-Android bridge policy. Code is MIT ([LICENSE](LICENSE)); three.js is MIT
+open <http://127.0.0.1:8080/> (or `npm run serve`). Tests: `npm test` — 109
+`node:test` cases covering the DOM-free logic cores, i18n parity (233 keys per
+locale), save schema, download protocol, guide geometry, counter language refresh
+and the 60 px hit-area / text-scale CSS contract, plus 24 Kotlin JVM tests for
+the bridge policy, haptic cue mapping, download parsing and the manifest
+permission assertion, and 44 Python unittest cases for the Vibe Lab checker.
+Code is MIT ([LICENSE](LICENSE)); three.js is MIT
 under `web/vendor/` (both `three.module.min.js` and `three.core.min.js` are
 required); paintings are Public Domain / PD-Art scans and environment/audio assets
 are CC0 — the full ledger is [`web/art/CREDITS.json`](web/art/CREDITS.json) and
-[`ASSET_CREDITS.md`](ASSET_CREDITS.md).
+[`ASSET_CREDITS.md`](ASSET_CREDITS.md). A bilingual privacy policy is in
+[`PRIVACY.md`](PRIVACY.md) and reachable from the in-app credits modal.
 
 An offline Android Spatial host now ships at the repository root: a single
 `:app` Application module (Gradle 8.13 / AGP 8.13.2 / SDK 35-min32 /
 arm64-v8a / 16 KB alignment) hosts the same `web/` core in a Spatial Compose
 panel WebView via `WebViewAssetLoader` on `https://appassets.androidplatform.net/`
-(file/content access and external navigation disabled, no INTERNET permission).
-The minimal `MemeMuseumHost` JS bridge exposes only `getLocale`, `saveGet`,
-`savePut` (`meme-museum:` key prefix, 256 KiB cap) and `vibrate` (100 ms cap);
-the web core feature-detects it and falls back to localStorage. Back/Menu keys
-call `window.__mmPause()` for the pause menu, and `tools/vibelab_check.py`
-passes against the release APK.
+(file/content access and external navigation disabled, no INTERNET permission;
+only the normal-level `VIBRATE` permission is declared). The minimal
+`MemeMuseumHost` JS bridge exposes only `getLocale`, `saveGet`, `savePut`
+(`meme-museum:` key prefix, 128-char key / 256 KiB payload caps) and `vibrate`
+(100 ms cap); production haptics prefer the PICO Spatial
+`LocalHandControllerHaptic` custom controller pulse with a system Vibrator
+fallback, and the web core feature-detects the bridge and falls back to
+localStorage. Back/Menu keys (first press only, repeat filtered) call
+`window.__mmPause()` for the pause menu; the activity forwards pause/resume
+lifecycle events (`meme-background` / `meme-foreground`) to the page; the file
+chooser backs JSON import and a `DownloadListener` + MediaStore writer persists
+exported saves and the share-card PNG to `Download/MemeMuseum/` with an
+`__mmDownloadResult` callback so the UI reports success only after the real
+write. `tools/vibelab_check.py` v1.2.0 passes against the JDK17 release APK
+with zero warnings, and the store icon/R1001 layers, wide poster, square poster
+and seven detail screenshots are original Meme Museum artwork and real captures.
 
 Roadmap: (1) the immersive WebXR puzzle layer (DOM-in-XR or XR-native panels with
 PICO controller/hand input; the XR button stays hidden unless a real `openXR`
-seam exists); (2) real-headset/ADB acceptance and replacement of the starter
-store artwork before the Vibe Lab submission; (3) texture/VRAM and lighting
+seam exists); (2) real-headset/ADB acceptance — controller motor haptics, install
+and runtime — before the Vibe Lab submission (the automated 2D and JVM/CDP
+verification is complete; adb was intentionally not run while the user is using
+the headset), plus the authorized GitHub push; (3) texture/VRAM and lighting
 passes, adaptive resolution and device soak tests; (4) a self-hosted subset Chinese
 serif webfont and the full first-60-second onboarding choreography. See
 [`docs/GDD.md`](docs/GDD.md) for the design baseline.

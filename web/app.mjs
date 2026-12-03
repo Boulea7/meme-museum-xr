@@ -17,6 +17,7 @@ import {
   hostVibrate,
 } from './host.mjs';
 import { watchVisibility } from './lifecycle.mjs';
+import { saveFile } from './download.mjs';
 import { createMuseumScene } from './scene.mjs';
 import { createInputController } from './input.mjs';
 import { MemeAudio } from './audio.mjs';
@@ -187,6 +188,7 @@ function applyStaticI18n() {
   $('btn-title-lang').textContent = t('lang.toggle');
   mapEntranceLabel.textContent = t('gallery.entrance');
   $('credits-body').textContent = t('legal.credits.body');
+  $('privacy-body').textContent = t('legal.privacy.body');
   applyAriaI18n();
 }
 
@@ -333,7 +335,7 @@ function formatDurationLocal(ms) {
 }
 
 // --- Modal management -------------------------------------------------------
-const MODAL_IDS = ['settings-modal', 'pause-modal', 'collection-modal', 'credits-modal'];
+const MODAL_IDS = ['settings-modal', 'pause-modal', 'collection-modal', 'credits-modal', 'privacy-modal'];
 function closeAllModals() {
   MODAL_IDS.forEach((id) => { $(id).hidden = true; });
   activeModal = null;
@@ -498,14 +500,16 @@ function disarmReset() {
   btn.textContent = t('settings.resetSave');
 }
 
-$('btn-export').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'meme-museum-save.json';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+$('btn-export').addEventListener('click', async () => {
+  const json = JSON.stringify(state, null, 2);
+  try {
+    // Host path writes through MediaStore and awaits the real write result;
+    // browser path uses the Blob download. Either way the feedback is truthful.
+    await saveFile({ filename: 'meme-museum-save.json', mime: 'application/json', text: json });
+    toast(t('settings.exportSave.ok'));
+  } catch {
+    toast(t('settings.exportSave.bad'));
+  }
 });
 $('btn-import').addEventListener('click', () => $('import-file').click());
 $('import-file').addEventListener('change', async (e) => {
@@ -813,6 +817,9 @@ document.querySelectorAll('.coll-tab').forEach((b) => {
 $('credits-close').addEventListener('click', closeModal);
 $('credits-ok').addEventListener('click', closeModal);
 $('btn-credits').addEventListener('click', () => openModal('credits-modal'));
+$('btn-privacy').addEventListener('click', () => openModal('privacy-modal'));
+$('privacy-close').addEventListener('click', closeModal);
+$('privacy-ok').addEventListener('click', closeModal);
 $('btn-center').addEventListener('click', goCenter);
 $('btn-reopen-stage').addEventListener('click', () => {
   if (currentStation >= 0) { puzzleStage?.open(currentStation); noteActivity(); updateStageChrome(); }
