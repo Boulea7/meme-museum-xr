@@ -49,13 +49,15 @@ test('interpolation replaces {vars} and missing keys fall back to the key', () =
   assert.equal(translate('en-US', 'does.not.exist'), 'does.not.exist');
 });
 
-test('resolveLocale prioritises URL param, stored choice, then browser language', () => {
+test('resolveLocale prioritises URL param, stored choice, then the zh-CN first-run default', () => {
   assert.equal(resolveLocale('?lang=en', null, 'zh-CN'), 'en-US');
   assert.equal(resolveLocale('?lang=zh', 'en-US', 'en-US'), 'zh-CN');
   assert.equal(resolveLocale('', 'en-US', 'zh-CN'), 'en-US');
   assert.equal(resolveLocale('', null, 'zh-Hans-CN'), 'zh-CN');
-  assert.equal(resolveLocale('', null, 'en-US'), 'en-US');
-  assert.equal(resolveLocale('', null, ''), 'en-US'); // default English per resolver fallback
+  // The brief mandates Simplified Chinese as the default even on an en system
+  // locale; navigator language is only a suggestion and never flips first run.
+  assert.equal(resolveLocale('', null, 'en-US'), 'zh-CN');
+  assert.equal(resolveLocale('', null, ''), 'zh-CN');
 });
 
 test('formatDuration is bilingual and clamps negatives', () => {

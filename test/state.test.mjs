@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {
   SAVE_KEY, SCHEMA_VERSION, createInitialState, freshPainting, starsForHints,
   setLanguage, updateSettings, setLastStation, addHint, recordWrongAttempts,
-  patchPuzzleState, restartPainting, completePainting, restoredCount, totalStars,
+  patchPuzzleState, restartPainting, bumpSession, completePainting, restoredCount, totalStars,
   hasProgress, parseSave, serializeSave, loadGame, persistGame, clearSave,
+  createLocalStorageAdapter,
 } from '../web/state.mjs';
 import { PAINTINGS, STATION_COUNT } from '../web/catalog.mjs';
 
@@ -179,4 +180,57 @@ test('freshPainting builds the right puzzle shape per kind', () => {
   assert.deepEqual(freshPainting('find').puzzleState.found, []);
   assert.equal(freshPainting('sequence').puzzleState.step, 0);
   assert.deepEqual(freshPainting('tiles').puzzleState.lockedTiles, []);
+});
+
+test('restarting a restored painting re-enters the puzzle but keeps best stats and cert', () => {
+  let s = createInitialState({ now: NOW });
+  s = addHint(s, 'p2', NOW); // one hint -> 2 stars on completion
+  s = completePainting(s, 'p2', { durationMs: 200000, now: NOW });
+  assert.equal(s.paintings.p2.status, 'restored');
+  assert.equal(s.paintings.p2.bestStars, 2);
+  assert.equal(s.paintings.p2.certificateId, 'cert.p2');
+  // The RestoredView "Restore Again" / pause restart must route back into the
+  // puzzle (status inProgress + fresh puzzle state), not the static view.
+  s = restartPainting(s, 'p2');
+  const rec = s.paintings.p2;
+  assert.equal(rec.status, 'inProgress');
+  assert.equal(rec.hintsUsed, 0);
+  assert.deepEqual(rec.puzzleState, { kind: 'sequence', step: 0, lit: [] });
+  assert.equal(rec.bestStars, 2);
+  assert.equal(rec.bestDurationMs, 200000);
+  assert.equal(rec.certificateId, 'cert.p2');
+  // A hint-free replay can improve the best rating to 3 stars.
+  s = completePainting(s, 'p2', { durationMs: 120000, now: NOW });
+  assert.equal(s.paintings.p2.bestStars, 3);
+  assert.equal(s.paintings.p2.bestDurationMs, 120000);
+  assert.equal(s.certificates.filter((c) => c.id === 'cert.p2').length, 1);
+});
+
+test('bumpSession increments the session counter used by hasProgress', () => {
+  let s = createInitialState();
+  assert.equal(s.stats.sessions, 1);
+  assert.equal(hasProgress(s), false);
+  s = bumpSession(s);
+  assert.equal(s.stats.sessions, 2);
+  assert.equal(hasProgress(s), true);
+  assert.equal(bumpSession(s).stats.sessions, 3);
+});
+
+test('corrupt backups are pruned to the three newest keys', () => {
+  const store = new Map();
+  const ls = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+    get length() { return store.size; },
+    key: (i) => [...store.keys()][i] ?? null,
+  };
+  const adapter = createLocalStorageAdapter({ localStorage: ls });
+  for (let i = 0; i < 6; i++) {
+    // Timestamps sort chronologically; inject distinct stamps via the key.
+    store.set(`${SAVE_KEY}:corrupt-2026-01-0${i + 1}T00-00-00-000Z`, '{}');
+    adapter.backupCorrupt('{broken');
+  }
+  const corruptKeys = [...store.keys()].filter((k) => k.startsWith(`${SAVE_KEY}:corrupt-`));
+  assert.ok(corruptKeys.length <= 3, `expected pruning to <=3, got ${corruptKeys.length}`);
 });

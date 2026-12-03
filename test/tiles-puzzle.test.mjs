@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { PAINTINGS } from '../web/catalog.mjs';
 import {
   createRng, shufflePermutation, isPermutation, createTilePuzzle,
-  evaluateDrop, snapRadiusCells, hintSlot, solveTiles, cellCenterUV,
+  evaluateDrop, snapRadiusCells, hintSlot, solveTiles, cellCenterUV, pointerAnchor,
 } from '../web/puzzles/tiles.mjs';
-import { homeSlot } from '../web/puzzle.mjs';
+import { homeSlot, shouldSnap } from '../web/puzzle.mjs';
 
 const p3 = PAINTINGS[2]; // 2x3 = 6 (The Scream)
 const p5 = PAINTINGS[4]; // 3x3 = 9 (Great Wave)
@@ -116,4 +116,41 @@ test('locking is idempotent and unknown tiles are rejected', () => {
   assert.equal(r2.snapped, false); // already locked
   const bad = evaluateDrop(s, 'nope', 0, 0);
   assert.equal(bad.snapped, false);
+});
+
+test('pointer edge coordinates convert to the home-origin snap convention', () => {
+  // boardCellFromPoint returns edge units where a slot centre is home.col+0.5.
+  // The view must subtract 0.5 before the core snap test; otherwise the live
+  // snap highlight never lights at the real slot centre (review finding).
+  for (const painting of [p3, p5]) {
+    const s = createTilePuzzle(painting, { seed: 42 });
+    assert.equal(s.artW, painting.art.w); // real art width feeds the radius
+    for (const id of s.tileIds) {
+      const home = homeSlot(id, s);
+      const centerEdge = { col: home.col + 0.5, row: home.row + 0.5 };
+      const anchor = pointerAnchor(centerEdge.col, centerEdge.row);
+      assert.deepEqual(anchor, { col: home.col, row: home.row });
+      const radius = snapRadiusCells(painting);
+      assert.equal(shouldSnap(id, anchor.col, anchor.row, s, radius), true);
+      // A pointer at the slot centre now locks through the shared decision.
+      const res = evaluateDrop(s, id, anchor.col, anchor.row);
+      assert.equal(res.snapped, true, `${painting.id} ${id} centre drop should snap`);
+      assert.equal(res.locked, true);
+    }
+  }
+});
+
+test('evaluateDrop radius uses the painting width stored on the tile state', () => {
+  const s3 = createTilePuzzle(p3, { seed: 1 });
+  // p3 radius is 0.12m / (1.19/2) cells ~= 0.2017 (not the artW=1 fallback 0.24).
+  const expected = snapRadiusCells(p3);
+  assert.ok(expected > 0.19 && expected < 0.21);
+  // A point 0.22 cells from t0's home origin is outside the real radius but
+  // inside the old fallback radius; without artW the cell decision would snap.
+  const id = 't0';
+  const r = evaluateDrop(s3, id, 0.22, 0);
+  assert.equal(r.snapped, false);
+  // The px fallback can still rescue a near-centre drop within 80px.
+  const rescued = evaluateDrop(s3, 't1', 0.22, 0, { pxDistance: 60 });
+  assert.equal(rescued.snapped, true);
 });

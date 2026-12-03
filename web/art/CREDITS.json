@@ -3,7 +3,7 @@
   "generated_date": "2026-12-04",
   "credits_note": "Code is released under MIT. The six paintings are public-domain scans verified on Wikimedia Commons file pages (PD / PD-Art; all artists died more than 100 years ago). All environment textures, HDRIs, 3D models and audio are CC0 1.0 or public-domain dedications from Poly Haven, Kenney, OpenGameArt and Freesound (CC0-filtered harvest). CC0 does not require attribution; credits are recorded voluntarily.",
   "entry_count": 44,
-  "total_asset_bytes": 20152277,
+  "total_asset_bytes": 20176025,
   "entries": [
     {
       "author": "Leonardo da Vinci",
@@ -16,7 +16,7 @@
       "museum": "Musee du Louvre, Paris (C2RMF retouched photograph)",
       "path": "web/art/paintings/mona-lisa.jpg",
       "size_bytes": 1365861,
-      "modifications": "Derived from the Commons api_scaled_thumbnail of File:Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg (source 7479x11146): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits; the artwork is unchanged."
+      "modifications": "Derived from the Commons api_scaled_thumbnail of File:Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg (source 7479x11146): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits to the artwork; the image is unchanged."
     },
     {
       "author": "Leonardo da Vinci",
@@ -41,8 +41,8 @@
       "commons_file": "File:VanGogh-starry night ballance1.jpg",
       "museum": "Museum of Modern Art, New York (public-domain scan)",
       "path": "web/art/paintings/starry-night.jpg",
-      "size_bytes": 1598302,
-      "modifications": "Derived from the Commons original of File:VanGogh-starry night ballance1.jpg (source 1879x1500): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits; the artwork is unchanged."
+      "size_bytes": 1616570,
+      "modifications": "Derived from the Commons original of File:VanGogh-starry night ballance1.jpg (source 1879x1500): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. A uniform pure-black scan matte was auto-trimmed with the ffmpeg border detector in tools/process_paintings.py (crop to the artwork edge); the painting content itself is unchanged. No content edits to the artwork; the image is unchanged."
     },
     {
       "author": "Vincent van Gogh",
@@ -54,8 +54,8 @@
       "commons_file": "File:VanGogh-starry night ballance1.jpg",
       "museum": "Museum of Modern Art, New York (public-domain scan)",
       "path": "web/art/paintings/starry-night-thumb.jpg",
-      "size_bytes": 111926,
-      "modifications": "Derived from the processed full-size JPEG: resized with macOS sips to a 512 px long edge, re-encoded JPEG quality 82, sRGB. No content edits."
+      "size_bytes": 117406,
+      "modifications": "Derived from the processed full-size JPEG (after the black-matte trim for starry-night): resized with macOS sips to a 512 px long edge, re-encoded JPEG quality 82, sRGB. No content edits."
     },
     {
       "author": "Edvard Munch",
@@ -68,7 +68,7 @@
       "museum": "Nasjonalmuseet, Oslo (Google Art Project)",
       "path": "web/art/paintings/the-scream.jpg",
       "size_bytes": 1346355,
-      "modifications": "Derived from the Commons api_scaled_thumbnail of File:Edvard Munch - The Scream - Google Art Project.jpg (source 6232x7880): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits; the artwork is unchanged."
+      "modifications": "Derived from the Commons api_scaled_thumbnail of File:Edvard Munch - The Scream - Google Art Project.jpg (source 6232x7880): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits to the artwork; the image is unchanged."
     },
     {
       "author": "Edvard Munch",
@@ -94,7 +94,7 @@
       "museum": "Mauritshuis, The Hague",
       "path": "web/art/paintings/girl-pearl-earring.jpg",
       "size_bytes": 1027037,
-      "modifications": "Derived from the Commons original of File:Meisje met de parel.jpg (source 4095x4794): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits; the artwork is unchanged."
+      "modifications": "Derived from the Commons original of File:Meisje met de parel.jpg (source 4095x4794): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits to the artwork; the image is unchanged."
     },
     {
       "author": "Johannes Vermeer",
@@ -120,7 +120,7 @@
       "museum": "Public domain ukiyo-e woodblock print",
       "path": "web/art/paintings/great-wave.jpg",
       "size_bytes": 1162781,
-      "modifications": "Derived from the Commons original of File:The Great Wave off Kanagawa.jpg (source 4335x2990): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits; the artwork is unchanged."
+      "modifications": "Derived from the Commons original of File:The Great Wave off Kanagawa.jpg (source 4335x2990): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits to the artwork; the image is unchanged."
     },
     {
       "author": "Katsushika Hokusai",
@@ -146,7 +146,7 @@
       "museum": "Gallerie degli Uffizi, Florence",
       "path": "web/art/paintings/birth-of-venus.jpg",
       "size_bytes": 758087,
-      "modifications": "Derived from the Commons original of File:The Birth of Venus (Botticelli) 1.jpg (source 9360x5581): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits; the artwork is unchanged."
+      "modifications": "Derived from the Commons original of File:The Birth of Venus (Botticelli) 1.jpg (source 9360x5581): resized with macOS sips so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to sRGB IEC61966-2.1. No content edits to the artwork; the image is unchanged."
     },
     {
       "author": "Sandro Botticelli",

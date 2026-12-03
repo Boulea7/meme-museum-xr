@@ -174,22 +174,37 @@ export function patchPuzzleState(state, paintingId, puzzlePatch) {
   return next;
 }
 
-// Reset the current run of one painting (pause menu "restart this painting").
-// Best stars / best time / issued certificate are kept.
+// Reset the current run of one painting (pause menu "restart this painting"
+// or the RestoredView "Restore Again" replay). The puzzle state is fresh and
+// the record goes back to inProgress so the puzzle remounts; best stars, best
+// time and the issued certificate id are kept so a replay can improve them
+// (GDD §7: replay refreshes star rating / best time).
 export function restartPainting(state, paintingId) {
   const painting = PAINTINGS.find(p => p.id === paintingId);
   const rec = state?.paintings?.[paintingId];
   if (!painting || !rec) return state;
   const next = clone(state);
-  const wasRestored = rec.status === 'restored';
   next.paintings[paintingId] = {
     ...freshPainting(painting.kind),
     bestStars: rec.bestStars,
     bestDurationMs: rec.bestDurationMs,
     certificateId: rec.certificateId,
-    status: wasRestored ? 'restored' : 'inProgress',
+    status: 'inProgress',
     restoredAt: rec.restoredAt,
   };
+  return next;
+}
+
+// Count a new app session (Start / Continue). The stats.sessions gate in
+// hasProgress() otherwise stays dead because the initial state already has 1.
+export function bumpSession(state) {
+  if (!state || typeof state !== 'object') return state;
+  const next = clone(state);
+  next.stats = next.stats && typeof next.stats === 'object' ? next.stats : {
+    totalPlayMs: 0, sessions: 0, totalHintsUsed: 0, totalWrongAttempts: 0, gazeConfirmRatio: 0,
+  };
+  next.stats.sessions = Math.max(1, Math.floor(Number(next.stats.sessions) || 1)) + 1;
+  next.updatedAt = new Date().toISOString();
   return next;
 }
 
@@ -375,6 +390,17 @@ export function createLocalStorageAdapter(win = globalThis) {
       try {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
         ls.setItem(`${SAVE_KEY}:corrupt-${stamp}`, raw);
+        // Prune older corrupt backups so repeated bad saves cannot accumulate
+        // unbounded localStorage keys; keep the three newest.
+        const keys = [];
+        for (let i = 0; i < ls.length; i++) {
+          const k = ls.key(i);
+          if (k && k.startsWith(`${SAVE_KEY}:corrupt-`)) keys.push(k);
+        }
+        keys.sort(); // ISO-like stamps sort chronologically
+        for (const oldKey of keys.slice(0, Math.max(0, keys.length - 3))) {
+          try { ls.removeItem(oldKey); } catch { /* ignore */ }
+        }
       } catch { /* storage full / blocked: start fresh */ }
     },
   };

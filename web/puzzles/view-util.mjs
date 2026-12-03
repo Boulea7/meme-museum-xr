@@ -16,7 +16,12 @@ export function el(tag, className = '', attrs = {}) {
 }
 
 // SVG dwell ring used inside hit markers. Circumference of r=17 is ~106.82.
+// Returns the `.marker-ring` wrapper span (the CSS hides the wrapper until the
+// marker is hovered/focused and writes the progress variable on this node);
+// the SVG itself fills the wrapper. Views query `.marker-ring` for --p.
 export function dwellRingSvg() {
+  const wrap = document.createElement('span');
+  wrap.className = 'marker-ring';
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 40 40');
   svg.classList.add('marker-ring-svg');
@@ -28,7 +33,8 @@ export function dwellRingSvg() {
   prog.setAttribute('cx', '20'); prog.setAttribute('cy', '20'); prog.setAttribute('r', '17');
   svg.appendChild(track);
   svg.appendChild(prog);
-  return svg;
+  wrap.appendChild(svg);
+  return wrap;
 }
 
 export function clamp01(v) { return Math.max(0, Math.min(1, Number(v) || 0)); }

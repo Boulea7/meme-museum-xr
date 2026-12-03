@@ -74,7 +74,7 @@ export function guidePathPoints(painting) {
 export function createSequenceView({
   root, painting, t, audio, getLang = () => 'zh-CN',
   initialStep = 0, initialLit = [], dwellMs = DWELL.defaultMs,
-  reducedMotion = false, onPatch, onProgress, onComplete, onActivity, onWrongHint, haptic,
+  reducedMotion = false, onPatch, onProgress, onComplete, onActivity, onWrongAttempt, haptic,
 } = {}) {
   const logic = createSequenceLogic(painting, { initialStep, initialLit });
   const dwell = createDwell({ dwellMs, leaveDecayMs: DWELL.leaveDecayMs });
@@ -98,22 +98,28 @@ export function createSequenceView({
   const overlay = el('div', 'pv-overlay');
   wrap.appendChild(overlay);
 
-  // Guide overlay: spiral path for Starry Night; window-light beam for Pearl.
+  // Guide overlay: a faint always-visible ordered route (slow draw-in on
+  // mount) plus the stronger progressive reveal of already-correct segments.
+  // p2 is the Starry Night spiral zigzag; p4 is the Pearl light hierarchy.
   const guideSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   guideSvg.setAttribute('class', 'seq-guide');
   guideSvg.setAttribute('viewBox', '0 0 100 100');
   guideSvg.setAttribute('preserveAspectRatio', 'none');
   guideSvg.setAttribute('aria-hidden', 'true');
   const pts = guidePathPoints(painting);
-  if (painting.id === 'p2') {
-    const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('class', 'seq-spiral-path');
-    path.setAttribute('d', d);
-    path.setAttribute('pathLength', '100');
-    guideSvg.appendChild(path);
-    wrap.appendChild(guideSvg);
-  } else if (painting.id === 'p4') {
+  const routeD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ');
+  const routePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  routePath.setAttribute('class', 'seq-route-path');
+  routePath.setAttribute('d', routeD);
+  routePath.setAttribute('pathLength', '100');
+  guideSvg.appendChild(routePath);
+  const revealPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  revealPath.setAttribute('class', 'seq-spiral-path');
+  revealPath.setAttribute('d', routeD);
+  revealPath.setAttribute('pathLength', '100');
+  guideSvg.appendChild(revealPath);
+  wrap.appendChild(guideSvg);
+  if (painting.id === 'p4') {
     const beam = el('div', 'seq-light-beam', { 'aria-hidden': 'true' });
     wrap.appendChild(beam);
   }
@@ -122,6 +128,13 @@ export function createSequenceView({
   let activeMarker = null;
   let completed = false;
   let completeTimer = null;
+  // Consecutive wrong presses drive the stronger (level-2) free teaching cue;
+  // correct presses reset the streak. Wrong presses never cost stars.
+  let wrongStreak = 0;
+
+  function markerAria(entry, index) {
+    return t('aria.lightMarker', { n: index + 1, total: logic.total });
+  }
 
   function updateCounter() {
     const p = logic.progress;
@@ -131,17 +144,44 @@ export function createSequenceView({
     });
   }
 
+  // Pulse the marker for the next expected light. Closure-local so the wrong
+  // press path can call it without relying on the returned view object
+  // (the bare `hintNext(...)` reference here used to throw ReferenceError and
+  // kill the shared three.js frame loop).
+  function pulseNext({ level = 1 } = {}) {
+    const next = logic.hintTarget();
+    if (!next) return null;
+    const marker = markers.get(next.id);
+    if (marker) {
+      marker.classList.remove('hint-pulse', 'hint-strong');
+      void marker.offsetWidth;
+      marker.classList.add('hint-pulse');
+      if (level >= 2) marker.classList.add('hint-strong');
+      setTimeout(() => marker.classList.remove('hint-pulse', 'hint-strong'), PUZZLE.sequence.hintPulseMs + 300);
+    }
+    return { id: next.id, u: next.u, v: next.v };
+  }
+
+  // Breathing cue on the currently expected marker; lit markers drop it.
+  function updateNextCue() {
+    const nextId = logic.hintTarget()?.id ?? null;
+    for (const [id, marker] of markers) {
+      marker.classList.toggle('is-next', id === nextId && !logic.isLit(id));
+    }
+  }
+
   function lightMarker(id, entry) {
     const marker = markers.get(id);
     if (!marker) return;
     marker.classList.add('lit');
+    marker.classList.remove('is-next');
     marker.style.setProperty('--glow', String(entry.glow ?? 0.8));
     const orb = marker.querySelector('.light-orb');
     orb?.classList.add('pop');
     setTimeout(() => orb?.classList.remove('pop'), 380);
     // Reveal the next guide segment.
-    const path = guideSvg.querySelector('.seq-spiral-path');
-    if (path) path.style.strokeDashoffset = String(100 - (logic.step / logic.total) * 100);
+    revealPath.style.strokeDashoffset = String(100 - (logic.step / logic.total) * 100);
+    updateNextCue();
   }
 
   function wrongMarker(id) {
@@ -158,6 +198,7 @@ export function createSequenceView({
     const entry = logic.entries.find((s) => s.id === id);
     const r = logic.press(id);
     if (r.correct) {
+      wrongStreak = 0;
       lightMarker(id, entry);
       // Pentatonic note for the step (GDD §5.4) + the sampled ding.
       audio?.blip?.({ from: entry.note, to: entry.note, dur: 0.42, gain: 0.12, type: 'sine' });
@@ -172,31 +213,32 @@ export function createSequenceView({
         completeTimer = setTimeout(() => onComplete?.(view), reducedMotion ? 120 : PUZZLE.sequence.correctLightMs + 260);
       }
     } else {
+      wrongStreak += 1;
       wrongMarker(id);
       audio?.oops?.();
       haptic?.(10);
       onActivity?.();
       onPatch?.({ step: logic.step, lit: [...logic.state.lit] });
-      // GDD §5.4: a wrong press auto-pulses the next target and counts as a hint.
-      const next = logic.hintTarget();
-      if (next) {
-        hintNext({ level: 1 });
-        onWrongHint?.(next.id);
-      }
+      // Free teaching cue (GDD §6 layer 4): pulse the next target, stronger
+      // after two consecutive errors. Wrong attempts are recorded by the app
+      // but never counted as paid hints / star loss.
+      pulseNext({ level: wrongStreak >= 2 ? 2 : 1 });
+      onWrongAttempt?.({ id, consecutive: wrongStreak });
     }
     void viaDwell;
   }
 
-  for (const entry of logic.entries) {
+  logic.entries.forEach((entry, index) => {
     const box = markerBox(entry, painting);
     const marker = el('button', 'hit-marker seq-marker', {
       type: 'button',
       'data-target-id': entry.id,
       style: `left:${box.leftPct}%;top:${box.topPct}%;width:${box.widthPct}%;height:${box.heightPct}%;--glow:${entry.glow ?? 0.8};`,
-      'aria-label': `light ${entry.id}`,
+      'aria-label': markerAria(entry, index),
     });
     marker.appendChild(dwellRingSvg());
     marker.appendChild(el('span', 'light-orb', { 'aria-hidden': 'true' }));
+    marker.appendChild(el('span', 'seq-order', { text: String(index + 1), 'aria-hidden': 'true' }));
     marker.addEventListener('pointerenter', () => {
       dwell.setTarget(entry.id);
       activeMarker = marker;
@@ -216,13 +258,11 @@ export function createSequenceView({
     overlay.appendChild(marker);
     markers.set(entry.id, marker);
     if (logic.isLit(entry.id)) lightMarker(entry.id, entry);
-  }
+  });
   // Initial guide path state (already-lit segments on resume).
-  const path0 = guideSvg.querySelector('.seq-spiral-path');
-  if (path0) {
-    path0.style.strokeDasharray = '100';
-    path0.style.strokeDashoffset = String(100 - (logic.step / logic.total) * 100);
-  }
+  revealPath.style.strokeDasharray = '100';
+  revealPath.style.strokeDashoffset = String(100 - (logic.step / logic.total) * 100);
+  updateNextCue();
 
   const view = {
     el: wrap,
@@ -235,23 +275,16 @@ export function createSequenceView({
       }
     },
     hintNext({ level = 1 } = {}) {
-      const next = logic.hintTarget();
-      if (!next) return null;
-      const marker = markers.get(next.id);
-      if (marker) {
-        marker.classList.remove('hint-pulse', 'hint-strong');
-        void marker.offsetWidth;
-        marker.classList.add('hint-pulse');
-        if (level >= 2) marker.classList.add('hint-strong');
-        setTimeout(() => marker.classList.remove('hint-pulse', 'hint-strong'), PUZZLE.sequence.hintPulseMs + 300);
-      }
-      return { id: next.id, u: next.u, v: next.v };
+      return pulseNext({ level });
     },
     setLang(lang) {
       paintVandal(ctx, size.w, size.h, painting, null, { lang });
       loadPaintingImage(painting)
         .then((img) => paintVandal(ctx, size.w, size.h, painting, img, { lang }))
         .catch(() => {});
+      logic.entries.forEach((entry, index) => {
+        markers.get(entry.id)?.setAttribute('aria-label', markerAria(entry, index));
+      });
     },
     getProgress: () => logic.progress,
     getPatch: () => ({ step: logic.step, lit: [...logic.state.lit] }),

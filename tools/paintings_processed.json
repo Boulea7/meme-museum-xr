@@ -20,16 +20,16 @@
     "slug": "starry-night",
     "full": {
       "path": "web/art/paintings/starry-night.jpg",
-      "bytes": 1598302,
-      "width": 2048,
-      "height": 1635,
+      "bytes": 1616570,
+      "width": 2010,
+      "height": 1592,
       "profile": "sRGB IEC61966-2.1"
     },
     "thumb": {
       "path": "web/art/paintings/starry-night-thumb.jpg",
-      "bytes": 111926,
+      "bytes": 117406,
       "width": 512,
-      "height": 408,
+      "height": 405,
       "profile": "sRGB IEC61966-2.1"
     }
   },

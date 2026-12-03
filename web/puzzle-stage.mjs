@@ -50,7 +50,7 @@ function createRestoredView({ root, painting, t, onReplay, onViewCert }) {
 
 export function createPuzzleStage({
   root, t, getLocale, getState, audio,
-  onPatch, onActivity, onWrongHint, onViewComplete, onCommitRestored,
+  onPatch, onActivity, onWrongAttempt, onViewComplete, onCommitRestored,
   onHintButton, onClose, onReplay, onViewCert, haptic,
 } = {}) {
   const stage = el('section', 'puzzle-stage', { id: 'puzzle-stage', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'stage-title', hidden: 'hidden' });
@@ -67,10 +67,11 @@ export function createPuzzleStage({
           <span class="stage-counter" data-role="counter"></span>
         </div>
         <div class="stage-actions">
-          <button type="button" class="icon-btn glass stage-hint-btn" data-role="hint" aria-label="hint (H)" title="Hint (H)">${BULB_SVG}<span class="btn-label" data-i18n="hud.hint"></span></button>
+          <button type="button" class="icon-btn glass stage-hint-btn" data-role="hint" aria-label="hint (H)" title="Hint (H)" aria-keyshortcuts="H">${BULB_SVG}<span class="btn-label" data-i18n="hud.hint"></span></button>
           <button type="button" class="icon-btn modal-close stage-close" data-role="close" aria-label="close">${CLOSE_SVG}</button>
         </div>
       </header>
+      <p class="stage-hint-line" data-role="hintline"></p>
       <div class="stage-surface" data-role="surface"></div>
       <div class="stage-restoring" data-role="restoring" hidden><span class="restoring-spinner" aria-hidden="true"></span><span data-role="restoring-text"></span></div>
     </div>
@@ -82,6 +83,8 @@ export function createPuzzleStage({
   const dotsEl = stage.querySelector('[data-role="dots"]');
   const restoringEl = stage.querySelector('[data-role="restoring"]');
   const restoringText = stage.querySelector('[data-role="restoring-text"]');
+  const hintLineEl = stage.querySelector('[data-role="hintline"]');
+  const hintBtn = stage.querySelector('[data-role="hint"]');
 
   let currentIndex = -1;
   let view = null;
@@ -90,6 +93,7 @@ export function createPuzzleStage({
   let durationMs = 0;
   let openedAt = 0;
   let committed = false;
+  let paused = false;
 
   stage.querySelector('[data-role="close"]').addEventListener('click', () => { close(); onClose?.(); });
   stage.querySelector('[data-role="hint"]').addEventListener('click', () => onHintButton?.());
@@ -107,6 +111,44 @@ export function createPuzzleStage({
     const done = payload.found ?? payload.step ?? payload.locked ?? 0;
     const total = payload.total ?? 0;
     renderDots(done, total);
+    // The compact how-to line fades out after the player's first success.
+    if (done > 0) hintLineEl.classList.add('is-faded');
+  }
+
+  function setHintLine(kind) {
+    if (kind === 'find') {
+      hintLineEl.textContent = t('stage.findHint');
+      hintLineEl.hidden = false;
+      hintLineEl.classList.remove('is-faded');
+    } else if (kind === 'sequence') {
+      hintLineEl.textContent = t('stage.sequenceHint');
+      hintLineEl.hidden = false;
+      hintLineEl.classList.remove('is-faded');
+    } else {
+      // Tiles already carries its instruction as the tray label.
+      hintLineEl.textContent = '';
+      hintLineEl.hidden = true;
+      hintLineEl.classList.remove('is-faded');
+    }
+  }
+
+  function setHintEnabled(enabled) {
+    hintBtn.disabled = !enabled;
+    hintBtn.setAttribute('aria-disabled', String(!enabled));
+  }
+
+  // A finished puzzle seeded from a save whose commit was lost (killed frame
+  // loop, backgrounded tab, older save) must still reach the certificate.
+  function isSeededComplete(p, rec) {
+    const ps = rec?.puzzleState;
+    if (!ps || rec?.status === 'restored') return false;
+    if (p.kind === 'find') return Array.isArray(ps.found) && ps.found.length >= p.targets;
+    if (p.kind === 'sequence') {
+      return (Number.isInteger(ps.step) && ps.step >= p.targets) ||
+        (Array.isArray(ps.lit) && ps.lit.length >= p.targets);
+    }
+    if (p.kind === 'tiles') return Array.isArray(ps.lockedTiles) && ps.lockedTiles.length >= p.targets;
+    return false;
   }
 
   function clearView() {
@@ -135,6 +177,9 @@ export function createPuzzleStage({
     counterEl.textContent = '';
     dotsEl.innerHTML = '';
     restoringEl.hidden = true;
+    paused = false;
+    setHintLine(p.kind);
+    setHintEnabled(true);
 
     const rec = getState?.()?.paintings?.[p.id];
     const reduced = Boolean(getState?.()?.settings?.reducedMotion);
@@ -158,6 +203,8 @@ export function createPuzzleStage({
       });
       handleProgress({ text: t('gallery.stationStatus.restored'), found: 1, total: 1 });
       phase = 'done';
+      setHintEnabled(false);
+      hintLineEl.hidden = true;
     } else if (p.kind === 'find') {
       view = createFindView({ ...common, initialFound: rec?.puzzleState?.found ?? [] });
     } else if (p.kind === 'tiles') {
@@ -167,12 +214,14 @@ export function createPuzzleStage({
         ...common,
         initialStep: rec?.puzzleState?.step ?? 0,
         initialLit: rec?.puzzleState?.lit ?? [],
-        onWrongHint: () => onWrongHint?.(p.id),
+        onWrongAttempt: () => onWrongAttempt?.(p.id),
       });
     }
-    // Initial counter from saved state.
+    // Initial counter from saved state. The RestoredView already rendered the
+    // "restored" status with a 1/1 dot row; do not overwrite it with the
+    // underlying puzzle kind's progress (which showed a misleading "点亮 1/5").
     const prog = view?.getProgress?.();
-    if (prog) {
+    if (prog && rec?.status !== 'restored') {
       const done = prog.found ?? prog.step ?? prog.locked ?? 0;
       handleProgress({
         text: p.kind === 'find' ? t('hud.findProgress', { found: done, total: p.targets })
@@ -185,6 +234,11 @@ export function createPuzzleStage({
       });
       renderDots(done, p.targets);
     }
+    // Reconcile a finished-but-uncommitted save (see isSeededComplete): run
+    // the restore cinematic + commit path through the freshly mounted view.
+    if (isSeededComplete(p, rec) && view) {
+      beginRestore(p, view);
+    }
     stage.classList.remove('stage-in');
     void stage.offsetWidth;
     stage.classList.add('stage-in');
@@ -195,12 +249,13 @@ export function createPuzzleStage({
     cancelCine();
     stage.hidden = true;
     phase = 'closed';
+    paused = false;
     currentIndex = -1;
     document.body.classList.remove('stage-open');
   }
 
   function hint(opts = {}) {
-    if (phase !== 'playing' || !view) return null;
+    if (phase !== 'playing' || !view || paused) return null;
     return view.hintNext?.(opts) ?? null;
   }
 
@@ -213,11 +268,57 @@ export function createPuzzleStage({
       stage.querySelector('[data-role="kicker"]').textContent = `${t('stage.title')} · No.${p.no}`;
       restoringText.textContent = t('stage.restoring');
       stage.querySelector('[data-role="hint"] .btn-label').textContent = t('hud.hint');
+      const wasFaded = hintLineEl.classList.contains('is-faded');
+      setHintLine(p.kind);
+      if (wasFaded) hintLineEl.classList.add('is-faded');
     }
   }
 
+  // Pause/freezing (modal open or app-level gate). View updates are also
+  // skipped by the app frame tick while a modal is active; here we additionally
+  // hold the cinematic wall-clock timeline and its safety timer so the
+  // certificate commit cannot pop the reward panel over a pause dialog.
+  function setPaused(value) {
+    const next = Boolean(value);
+    if (next === paused) return;
+    paused = next;
+    if (cine) {
+      if (paused) pauseCine(cine);
+      else resumeCine(cine);
+    }
+  }
+
+  function pauseCine(c) {
+    if (c.safetyTimer) { clearTimeout(c.safetyTimer); c.safetyTimer = null; }
+    c.pausedAt = performance.now();
+  }
+
+  function resumeCine(c) {
+    if (c.pausedAt != null) {
+      c.startedAt += performance.now() - c.pausedAt;
+      c.pausedAt = null;
+    }
+    if (!c.finished && !c.safetyTimer) {
+      const remaining = Math.max(250, c.durMs + 900 - (performance.now() - c.startedAt));
+      c.safetyTimer = setTimeout(() => finalizeCine(c), remaining);
+    }
+  }
+
+  // Single commit choke point: the state/certificate commit must happen
+  // exactly once whether it is driven by a frame at commitAtSec, by the
+  // safety finalizer, or by teardown (close / station switch mid-cine).
+  function commitCine(c) {
+    if (!c || c.committed) return;
+    c.committed = true;
+    committed = true;
+    onCommitRestored?.(c.p, { durationMs: durationMs });
+  }
+
   function cancelCine() {
-    if (cine?.safetyTimer) clearTimeout(cine.safetyTimer);
+    const c = cine;
+    if (c?.safetyTimer) clearTimeout(c.safetyTimer);
+    if (c?.sweepTimer) clearTimeout(c.sweepTimer);
+    if (c && !c.committed) commitCine(c);
     cine = null;
     restoringEl.hidden = true;
     stage.querySelectorAll('.cine-layer, .cine-sweep').forEach((n) => n.remove());
@@ -232,6 +333,7 @@ export function createPuzzleStage({
   function beginRestore(p, v) {
     if (phase !== 'playing') return;
     phase = 'cinematic';
+    setHintEnabled(false);
     durationMs = Math.max(1000, performance.now() - openedAt);
     const reduced = Boolean(getState?.()?.settings?.reducedMotion);
     const durMs = reduced ? PUZZLE.cinematic.reducedMs : PUZZLE.cinematic.defaultMs;
@@ -248,10 +350,12 @@ export function createPuzzleStage({
       cineCanvas: null, cctx: null, img: null,
       committed: false, finished: false,
       startedAt: performance.now(),
-      safetyTimer: null, sweepTimer: null,
+      safetyTimer: null, sweepTimer: null, pausedAt: null,
     };
     cine = c;
     c.safetyTimer = setTimeout(() => finalizeCine(c), durMs + 900);
+    // A modal opened in the same tick as completion must hold the timeline.
+    if (paused) pauseCine(c);
 
     if (surfaceInfo) {
       const { canvas, painting } = surfaceInfo;
@@ -286,6 +390,10 @@ export function createPuzzleStage({
     if (!c || c.finished) return;
     c.finished = true;
     if (c.safetyTimer) clearTimeout(c.safetyTimer);
+    c.safetyTimer = null;
+    // Safety-net commit: if the frame loop never reached commitAtSec (or the
+    // tab was backgrounded and rAF stopped), the certificate still issues.
+    commitCine(c);
     // The DOM sweep removes itself via its own timer (kept alive here).
     if (c.surfaceInfo && c.cineCanvas && c.cctx) {
       const size = vandalSize(c.p);
@@ -305,9 +413,7 @@ export function createPuzzleStage({
     c.t = Math.min(c.durSec, (performance.now() - c.startedAt) / 1000);
     const k = c.t / c.durSec;
     if (!c.committed && c.t >= c.commitAtSec) {
-      c.committed = true;
-      committed = true;
-      onCommitRestored?.(c.p, { durationMs: durationMs });
+      commitCine(c);
     }
     if (c.surfaceInfo && c.cineCanvas && c.cctx) {
       const { painting } = c.surfaceInfo;
@@ -332,7 +438,7 @@ export function createPuzzleStage({
   }
 
   function update(dtMs) {
-    if (stage.hidden) return;
+    if (stage.hidden || paused) return;
     view?.update?.(dtMs);
     renderCineFrame();
   }
@@ -351,6 +457,7 @@ export function createPuzzleStage({
     update,
     hint,
     setLang,
+    setPaused,
     reload: () => { if (currentIndex >= 0) open(currentIndex); },
     qaComplete,
     get currentIndex() { return currentIndex; },

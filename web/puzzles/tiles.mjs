@@ -57,6 +57,16 @@ export function cellCenterUV(col, row, cols, rows) {
   return { u: (col + 0.5) / cols, v: (row + 0.5) / rows };
 }
 
+// Convert a pointer position in board edge units (0..cols, where a slot
+// centre is home.col + 0.5) into the home-origin cell convention used by
+// shouldSnap/evaluateDrop/placeFree (a piece is one cell wide and its stored
+// position is the top-left cell anchor). Without this -0.5 shift the snap
+// radius is measured from the slot's top-left corner and the live preview
+// never lights at the true slot centre.
+export function pointerAnchor(col, row) {
+  return { col: col - 0.5, row: row - 0.5 };
+}
+
 // Create the tile puzzle state. `trayOrder` is a permutation of tile ids
 // (shuffled); locked tiles are restored from a save.
 export function createTilePuzzle(painting, { rng = Math.random, seed = null, lockedTiles = [], trayOrder = null } = {}) {
@@ -67,6 +77,11 @@ export function createTilePuzzle(painting, { rng = Math.random, seed = null, loc
   const locked = ids.filter((id) => lockedTiles.includes(id));
   return {
     ...base,
+    // Real painting dimensions so evaluateDrop derives the same cell radius
+    // as the live snap preview (the core state previously had no artW and
+    // fell back to a 1-unit art width).
+    artW: painting.art.w,
+    artH: painting.art.h,
     trayOrder: order,
     lockedTiles: locked,
     positions: {},
@@ -124,8 +139,15 @@ export function createTilesView({
   let completed = false;
   let completeTimer = null;
   let drag = null;
+  // Keyboard carry protocol: { tileId, col, row } where col/row is the
+  // top-left cell anchor of the keyboard cursor on the board.
+  let kb = null;
 
   const wrap = el('div', 'pv-tiles pv-surface-view');
+  // Define --cell-ar on the view root too: tray pieces are not descendants of
+  // .tiles-board, so the board-scoped inline value never reached them and
+  // their crops were stretched into square thumbnails.
+  wrap.style.setProperty('--cell-ar', String(cellAr));
 
   const boardWrap = el('div', 'tiles-board-wrap');
   const board = el('div', 'tiles-board', {
@@ -152,11 +174,17 @@ export function createTilesView({
   wrap.appendChild(boardWrap);
 
   const trayWrap = el('div', 'tiles-tray-wrap');
-  trayWrap.appendChild(el('p', 'tiles-tray-label', { text: t('stage.tilesHint') }));
+  const trayLabel = el('p', 'tiles-tray-label', { text: t('stage.tilesHint') });
+  trayWrap.appendChild(trayLabel);
   const tray = el('div', 'tiles-tray');
   trayWrap.appendChild(tray);
   wrap.appendChild(trayWrap);
   root.appendChild(wrap);
+
+  // Keyboard cursor (arrow-moved cell target) for keyboard-only play.
+  const kbCursor = el('div', 'tiles-kb-cursor', { 'aria-hidden': 'true' });
+  kbCursor.hidden = true;
+  board.appendChild(kbCursor);
 
   // Build vandal + original full-image data URLs for crop backgrounds.
   const vandalCanvas = createVandalCanvas(painting, null, { lang: getLang() });
@@ -191,23 +219,43 @@ export function createTilesView({
     if (o) { o.style.backgroundImage = `url("${origUrl}")`; o.style.backgroundPosition = position; o.style.backgroundSize = size; }
   }
 
+  function pieceAriaLabel(tileId) {
+    const n = Number(String(tileId).replace(/^t/, '')) + 1;
+    return t('aria.tilePiece', { n });
+  }
+
   function buildPiece(tileId) {
     const piece = el('div', 'tile-piece', {
       'data-tile-id': tileId,
       role: 'button',
       tabindex: '0',
-      'aria-label': `${t('hud.tilesProgress', { locked: 0, total: state.tileIds.length })} · ${tileId}`,
+      'aria-label': pieceAriaLabel(tileId),
     });
     piece.appendChild(el('span', 'tile-img tile-img-vandal', { 'aria-hidden': 'true' }));
     piece.appendChild(el('span', 'tile-img tile-img-orig', { 'aria-hidden': 'true' }));
     applyPieceImages(piece, tileId);
     piece.addEventListener('pointerdown', (e) => beginDrag(e, tileId, piece));
     piece.addEventListener('keydown', (e) => {
+      if (state.lockedTiles.includes(tileId) || completed) return;
       if (e.key === 'Enter' || e.key === ' ') {
+        // Keyboard pick-up / drop protocol (the global key handler lets
+        // role=button controls handle Space/Enter natively; stop propagation
+        // so the game router never treats this as a gallery confirm).
         e.preventDefault();
-        hintNext({ tileId });
+        e.stopPropagation();
+        if (kb?.tileId === tileId) dropKeyboard();
+        else pickKeyboard(tileId);
+      } else if (kb?.tileId === tileId && e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        e.stopPropagation();
+        moveKeyboardCursor(e.key);
+      } else if (e.key === 'Escape' && kb?.tileId === tileId) {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelKeyboard();
       }
     });
+    piece.addEventListener('blur', () => { if (kb?.tileId === tileId) cancelKeyboard(); });
     pieceEls.set(tileId, piece);
     return piece;
   }
@@ -327,10 +375,13 @@ export function createTilesView({
     if (!drag.moved || !drag.ghost) return;
     drag.ghost.style.left = `${e.clientX - drag.cellW / 2}px`;
     drag.ghost.style.top = `${e.clientY - drag.cellH / 2}px`;
-    // Live snap preview on the home slot.
-    const { col, row, rect } = boardCellFromPoint(e.clientX, e.clientY);
+    // Live snap preview on the home slot. boardCellFromPoint is in edge
+    // units (slot centre = home.col + 0.5); convert to the home-origin
+    // convention expected by shouldSnap so the highlight matches the drop.
+    const { col, row } = boardCellFromPoint(e.clientX, e.clientY);
+    const anchor = pointerAnchor(col, row);
+    const near = shouldSnap(drag.tileId, anchor.col, anchor.row, state, snapRadiusCells(painting));
     const home = homeSlot(drag.tileId, state);
-    const near = shouldSnap(drag.tileId, col, row, state, snapRadiusCells(painting));
     slots[home.row * cols + home.col]?.classList.toggle('snap-ready', near);
     drag.ghost.classList.toggle('can-snap', near);
   }
@@ -353,7 +404,9 @@ export function createTilesView({
     const { col, row, rect } = boardCellFromPoint(e.clientX, e.clientY);
     const homeC = homeCenterPx(d.tileId, rect);
     const pxDist = Math.hypot(e.clientX - homeC.x, e.clientY - homeC.y);
-    const result = evaluateDrop(state, d.tileId, col, row, { pxDistance: pxDist });
+    // Home-origin cell anchor (pointer centred on the dragged piece).
+    const anchor = pointerAnchor(col, row);
+    const result = evaluateDrop(state, d.tileId, anchor.col, anchor.row, { pxDistance: pxDist });
     slots.forEach((s) => s.classList.remove('snap-ready'));
     if (result.snapped) {
       state = result.state;
@@ -386,9 +439,14 @@ export function createTilesView({
         }
       }, PUZZLE.tiles.snapAnimMs + 30);
     } else {
-      state = result.state;
-      const clampedCol = Math.max(-0.15, Math.min(col, cols - 0.85));
-      const clampedRow = Math.max(-0.15, Math.min(row, rows - 0.85));
+      // Centre the free piece on the pointer and keep its stored anchor in
+      // the same top-left cell convention used by placeFree/renderAll.
+      const clampedCol = Math.max(0, Math.min(cols - 1, anchor.col));
+      const clampedRow = Math.max(0, Math.min(rows - 1, anchor.row));
+      state = {
+        ...result.state,
+        positions: { ...(result.state.positions ?? {}), [d.tileId]: { col: clampedCol, row: clampedRow } },
+      };
       const piece = pieceEls.get(d.tileId);
       if (piece) placeFree(piece, d.tileId, { col: clampedCol, row: clampedRow });
       d.ghost?.remove();
@@ -399,6 +457,99 @@ export function createTilesView({
         wrongStreak.set(d.tileId, 0);
         hintNext({ tileId: d.tileId, strong: true });
         onStuckHint?.(d.tileId);
+      }
+    }
+  }
+
+  // --- Keyboard move protocol ------------------------------------------------
+  function positionKbCursor() {
+    if (!kb) return;
+    kbCursor.style.left = `${(kb.col / cols) * 100}%`;
+    kbCursor.style.top = `${(kb.row / rows) * 100}%`;
+    kbCursor.style.width = `${100 / cols}%`;
+    kbCursor.style.height = `${100 / rows}%`;
+  }
+
+  function updateKbPreview() {
+    if (!kb) return;
+    const near = shouldSnap(kb.tileId, kb.col, kb.row, state, snapRadiusCells(painting));
+    const home = homeSlot(kb.tileId, state);
+    slots[home.row * cols + home.col]?.classList.toggle('snap-ready', near);
+    kbCursor.classList.toggle('can-snap', near);
+  }
+
+  function clearKbCursor() {
+    kbCursor.hidden = true;
+    kbCursor.classList.remove('can-snap');
+    slots.forEach((s) => s.classList.remove('snap-ready'));
+  }
+
+  function pickKeyboard(tileId) {
+    const piece = pieceEls.get(tileId);
+    if (!piece || state.lockedTiles.includes(tileId) || completed) return;
+    const pos = state.positions?.[tileId];
+    const col = pos ? Math.max(0, Math.min(cols - 1, Math.round(pos.col))) : Math.floor(cols / 2);
+    const row = pos ? Math.max(0, Math.min(rows - 1, Math.round(pos.row))) : Math.floor(rows / 2);
+    kb = { tileId, col, row };
+    kbCursor.hidden = false;
+    positionKbCursor();
+    updateKbPreview();
+    piece.classList.add('kb-carrying');
+    onActivity?.();
+  }
+
+  function moveKeyboardCursor(key) {
+    if (!kb) return;
+    if (key === 'ArrowLeft') kb.col = Math.max(0, kb.col - 1);
+    else if (key === 'ArrowRight') kb.col = Math.min(cols - 1, kb.col + 1);
+    else if (key === 'ArrowUp') kb.row = Math.max(0, kb.row - 1);
+    else if (key === 'ArrowDown') kb.row = Math.min(rows - 1, kb.row + 1);
+    positionKbCursor();
+    updateKbPreview();
+  }
+
+  function cancelKeyboard() {
+    if (!kb) return;
+    pieceEls.get(kb.tileId)?.classList.remove('kb-carrying');
+    kb = null;
+    clearKbCursor();
+  }
+
+  function dropKeyboard() {
+    if (!kb) return;
+    const { tileId, col, row } = kb;
+    const piece = pieceEls.get(tileId);
+    const result = evaluateDrop(state, tileId, col, row, {});
+    piece?.classList.remove('kb-carrying');
+    kb = null;
+    clearKbCursor();
+    if (result.snapped) {
+      state = result.state;
+      audio?.blip?.({ from: 540, to: 780, dur: 0.1, gain: 0.09, type: 'sine' });
+      audio?.playSample?.('ui-tick', { volume: 0.5 });
+      haptic?.(20);
+      wrongStreak.set(tileId, 0);
+      onActivity?.();
+      onPatch?.({ lockedTiles: [...state.lockedTiles] });
+      updateCounter();
+      placeLocked(piece, tileId);
+      if (result.complete && !completed) {
+        completed = true;
+        clearTimeout(completeTimer);
+        completeTimer = setTimeout(() => onComplete?.(view), reducedMotion ? 150 : PUZZLE.tiles.snapAnimMs + 420);
+      }
+    } else {
+      state = {
+        ...result.state,
+        positions: { ...(result.state.positions ?? {}), [tileId]: { col, row } },
+      };
+      placeFree(piece, tileId, { col, row });
+      const streak = (wrongStreak.get(tileId) ?? 0) + 1;
+      wrongStreak.set(tileId, streak);
+      if (streak >= 3) {
+        wrongStreak.set(tileId, 0);
+        hintNext({ tileId, strong: true });
+        onStuckHint?.(tileId);
       }
     }
   }
@@ -440,7 +591,12 @@ export function createTilesView({
     kind: 'tiles',
     update() { /* drag is event-driven; CSS handles idle motion */ },
     hintNext,
-    setLang() { /* crop art is language-neutral */ },
+    setLang() {
+      // Crop art is language-neutral, but the instruction line and piece
+      // assistive labels are not.
+      trayLabel.textContent = t('stage.tilesHint');
+      for (const [id, piece] of pieceEls) piece.setAttribute('aria-label', pieceAriaLabel(id));
+    },
     getProgress: () => tilesProgress(state),
     getPatch: () => ({ lockedTiles: [...state.lockedTiles] }),
     onRestoreStart() { board.classList.add('restoring'); },

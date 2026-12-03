@@ -166,6 +166,20 @@ export const DICT = {
     'xr.exit': '退出头显',
     'xr.fail': '未能进入沉浸模式，可继续在窗口浏览。',
     'dock.aria': '六个展厅，数字键 1 至 6 可直达',
+    'dock.p1': '蒙娜丽莎',
+    'dock.p2': '星月夜',
+    'dock.p3': '呐喊',
+    'dock.p4': '珍珠少女',
+    'dock.p5': '冲浪里',
+    'dock.p6': '维纳斯',
+    'lang.aria': '切换语言',
+    'aria.canvas': '三维圆形画廊：移动鼠标注视画作，单击选择，按住拖拽环视',
+    'collection.tabsAria': '收藏馆视图',
+    'collection.mapAria': '圆形画廊地图',
+    'aria.findMarker': '第 {n} 只黄团，共 {total} 只',
+    'aria.lightMarker': '第 {n} 盏顺序灯，共 {total} 盏',
+    'aria.tilePiece': '画片碎片 {n}',
+    'error.contextRestored': '图形上下文已恢复，正在重新载入…',
     'title.foot': 'MIT 代码许可 · 公有领域名画 · CC0 素材',
     'hint.keyboard': '鼠标移动=注视 · 单击=捏合 · 拖拽=环视 · 1–6 选站 · H 提示 · Esc 菜单',
     // --- Puzzle stage / reward loop (milestone: puzzles + mascot) ---
@@ -379,6 +393,20 @@ export const DICT = {
     'xr.exit': 'Exit Headset',
     'xr.fail': 'Immersive mode could not start; window browsing still works.',
     'dock.aria': 'Six stations — press keys 1 to 6 to jump directly',
+    'dock.p1': 'Mona Lisa',
+    'dock.p2': 'Starry Night',
+    'dock.p3': 'The Scream',
+    'dock.p4': 'Pearl Earring',
+    'dock.p5': 'Great Wave',
+    'dock.p6': 'Venus',
+    'lang.aria': 'Switch language',
+    'aria.canvas': '3D circular gallery: move the mouse to gaze at a painting, click to select, drag to look around',
+    'collection.tabsAria': 'Collection views',
+    'collection.mapAria': 'Circular gallery map',
+    'aria.findMarker': 'Blob {n} of {total}',
+    'aria.lightMarker': 'Order light {n} of {total}',
+    'aria.tilePiece': 'Painting fragment {n}',
+    'error.contextRestored': 'Graphics context restored; reloading…',
     'title.foot': 'MIT code license · Public-domain paintings · CC0 assets',
     'hint.keyboard': 'Move mouse = gaze · Click = pinch · Drag = look around · 1–6 stations · H hint · Esc menu',
     // --- Puzzle stage / reward loop (milestone: puzzles + mascot) ---
@@ -438,7 +466,11 @@ export function resolveLocale(search = '', stored = null, navLanguage = '') {
   if (param === 'en' || param === 'en-us') return 'en-US';
   if (param === 'zh' || param === 'zh-cn' || param === 'zh-hans') return 'zh-CN';
   if (stored === 'en-US' || stored === 'zh-CN') return stored;
-  return String(navLanguage || '').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US';
+  // The brief mandates Simplified Chinese as the first-run default; the
+  // browser language is only a suggestion and never overrides that default.
+  // (An explicit ?lang= or a stored choice always wins above.)
+  void navLanguage;
+  return DEFAULT_LOCALE;
 }
 
 export function translate(locale, key, vars) {

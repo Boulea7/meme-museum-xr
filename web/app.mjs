@@ -5,7 +5,8 @@ import { PAINTINGS, objectiveKey } from './catalog.mjs';
 import {
   SAVE_KEY, createInitialState, loadGame, persistGame, clearSave,
   createLocalStorageAdapter, setLanguage, updateSettings, setLastStation,
-  markIntroDone, markPanelsViewed, addHint, restartPainting, hasProgress,
+  markIntroDone, markPanelsViewed, addHint, recordWrongAttempts, bumpSession,
+  restartPainting, hasProgress,
   restoredCount, totalStars, parseSave, completePainting, patchPuzzleState,
 } from './state.mjs';
 import { translate, resolveLocale, formatDate } from './i18n.mjs';
@@ -28,7 +29,10 @@ let state = loaded.state;
 if (loaded.corrupted && loaded.raw) {
   storage.backupCorrupt?.(loaded.raw);
 }
-if (!loaded.raw) state = updateSettings(state, { reducedMotion: systemReduced });
+// Apply the OS reduced-motion preference for a brand-new save AND when the
+// loaded payload was corrupt (parseSave fell back to fresh defaults; the old
+// `!loaded.raw` check skipped the preference on the corrupt path).
+if (!loaded.raw || loaded.corrupted) state = updateSettings(state, { reducedMotion: systemReduced });
 
 let locale = resolveLocale(location.search, state.language, navigator.language);
 if (locale !== state.language) state = setLanguage(state, locale);
@@ -43,6 +47,7 @@ let puzzleStage = null;
 let rewardPanel = null;
 let finaleOverlay = null;
 let collTab = 'map';
+let finaleTimer = null;
 
 function noteActivity() { idleClock.noteActivity(); }
 function haptic(ms = 20) {
@@ -62,7 +67,7 @@ let toastTimer = null;
 let resetArmed = false;
 let resetArmTimer = null;
 
-const visibility = watchVisibility(document, window, onBackground);
+const visibility = watchVisibility(document, window, onBackground, onForeground);
 
 function persist() {
   persistGame(state, storage);
@@ -161,6 +166,30 @@ function applyStaticI18n() {
   $('btn-title-lang').textContent = t('lang.toggle');
   mapEntranceLabel.textContent = t('gallery.entrance');
   $('credits-body').textContent = t('legal.credits.body');
+  applyAriaI18n();
+}
+
+// Refresh assistive labels that are not driven by data-i18n text nodes.
+// Marker labels inside puzzle views are refreshed by each view's setLang.
+function applyAriaI18n() {
+  $('museum-canvas')?.setAttribute('aria-label', t('aria.canvas'));
+  $('station-dock')?.setAttribute('aria-label', t('dock.aria'));
+  document.querySelectorAll('.modal-close').forEach((b) => b.setAttribute('aria-label', t('common.close')));
+  document.querySelector('.coll-tabs')?.setAttribute('aria-label', t('collection.tabsAria'));
+  $('map-svg')?.setAttribute('aria-label', t('collection.mapAria'));
+  $('btn-lang')?.setAttribute('aria-label', t('lang.aria'));
+  $('btn-title-lang')?.setAttribute('aria-label', t('lang.aria'));
+  $('btn-settings')?.setAttribute('aria-label', t('settings.title'));
+  $('btn-title-settings')?.setAttribute('aria-label', t('menu.settings'));
+  $('btn-hint')?.setAttribute('aria-label', `${t('hud.hint')} (H)`);
+  $('btn-map')?.setAttribute('aria-label', `${t('hud.map')} (M)`);
+  $('btn-archive')?.setAttribute('aria-label', `${t('hud.archive')} (C)`);
+  $('btn-pause')?.setAttribute('aria-label', `${t('pause.title')} (Esc)`);
+  $('btn-center')?.setAttribute('aria-label', t('hud.center'));
+  $('vol-master')?.setAttribute('aria-label', t('settings.volume.master'));
+  $('vol-sfx')?.setAttribute('aria-label', t('settings.volume.sfx'));
+  $('vol-ambience')?.setAttribute('aria-label', t('settings.volume.ambience'));
+  $('vol-music')?.setAttribute('aria-label', t('settings.volume.music'));
 }
 
 function objectiveProgressText(p) {
@@ -183,8 +212,8 @@ function render() {
 
   PAINTINGS.forEach((p, i) => {
     const b = dockButtons[i];
-    b.querySelector('.dock-name').textContent = t(p.titleKey);
-    b.setAttribute('aria-label', `${i + 1}. ${t(p.titleKey)}，${t(p.authorKey)}`);
+    b.querySelector('.dock-name').textContent = t(p.dockKey ?? p.titleKey);
+    b.setAttribute('aria-label', `${i + 1}. ${t(p.titleKey)} · ${t(p.authorKey)}`);
     b.classList.toggle('selected', currentStation === i);
     b.classList.toggle('restored', state.paintings[p.id]?.status === 'restored');
     b.setAttribute('aria-pressed', String(currentStation === i));
@@ -245,7 +274,7 @@ function renderArchive() {
   if (state.gallery.allComplete) {
     const banner = document.createElement('div');
     banner.className = 'cert-all-banner';
-    banner.innerHTML = `<span class="trophy" aria-hidden="true">🏆</span><span><strong></strong><p></p></span>`;
+    banner.innerHTML = `<span class="trophy" aria-hidden="true"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="#C98A1B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" fill="#FFD23F"/><path d="M7 6H4a3 3 0 0 0 3 5M17 6h3a3 3 0 0 1-3 5"/><path d="M12 7.2l.8 1.7 1.9.2-1.4 1.3.4 1.9-1.7-.9-1.7.9.4-1.9-1.4-1.3 1.9-.2Z" fill="#C98A1B" stroke="none"/></svg></span><span><strong></strong><p></p></span>`;
     banner.querySelector('strong').textContent = t('cert.all');
     banner.querySelector('p').textContent = t('cert.all.desc');
     grid.appendChild(banner);
@@ -290,16 +319,23 @@ function closeAllModals() {
 }
 function openModal(id) {
   closeAllModals();
+  // The reward panel (z-60) and finale (z-70) are overlay layers too; never
+  // let them stack above a modal backdrop (z-50) and block its close button.
+  rewardPanel?.hide?.();
+  finaleOverlay?.hide?.();
   $(id).hidden = false;
   activeModal = id;
   $(id).querySelector('button')?.focus?.();
   if (id === 'pause-modal') void audio.setPaused(true);
+  // Freeze puzzle simulation + cinematic clock while any modal is open.
+  puzzleStage?.setPaused?.(true);
   noteActivity();
 }
 function closeModal() {
   const wasPause = activeModal === 'pause-modal';
   closeAllModals();
   if (wasPause) void audio.setPaused(false);
+  puzzleStage?.setPaused?.(false);
   settingsReturn = null;
   noteActivity();
 }
@@ -314,8 +350,11 @@ function closeSettings() {
   if (settingsReturn === 'pause') {
     $('pause-modal').hidden = false;
     activeModal = 'pause-modal';
+    // Settings was opened over pause; the stage stays frozen.
+    puzzleStage?.setPaused?.(true);
   } else {
     activeModal = null;
+    puzzleStage?.setPaused?.(false);
   }
   settingsReturn = null;
 }
@@ -394,6 +433,8 @@ $('btn-reset-save').addEventListener('click', () => {
     return;
   }
   clearTimeout(resetArmTimer);
+  clearTimeout(finaleTimer);
+  finaleTimer = null;
   clearSave(storage);
   state = createInitialState({ language: locale, reducedMotion: systemReduced });
   persist();
@@ -402,7 +443,9 @@ $('btn-reset-save').addEventListener('click', () => {
   started = false;
   currentStation = -1;
   $('hud').hidden = true;
+  $('station-dock').hidden = true;
   $('title-screen').hidden = false;
+  puzzleStage?.setPaused?.(false);
   puzzleStage?.close();
   rewardPanel?.hide();
   finaleOverlay?.hide();
@@ -446,6 +489,9 @@ $('import-file').addEventListener('change', async (e) => {
     document.documentElement.style.setProperty('--text-scale', String(state.settings.textScale));
     persist();
     render();
+    // The mounted puzzle view keeps its old closure/state; remount it from
+    // the imported save when a station bench is open.
+    if (currentStation >= 0) puzzleStage?.reload();
     toast(t('settings.importSave.ok'));
   } catch {
     toast(t('settings.importSave.bad'));
@@ -475,8 +521,9 @@ function startGame(continuing = false) {
   audio.uiConfirm();
   $('title-screen').hidden = true;
   $('hud').hidden = false;
+  $('station-dock').hidden = false;
   input?.setEnabled(true);
-  state = markIntroDone(state);
+  state = bumpSession(markIntroDone(state));
   persist();
   const lastId = state.gallery.lastStation;
   const lastIndex = PAINTINGS.findIndex((p) => p.id === lastId);
@@ -498,6 +545,13 @@ function chooseStation(i, { fromContinue = false } = {}) {
   if (!p) return;
   if (!started && !fromContinue) return;
   if (activeModal && activeModal !== 'pause-modal') return;
+  // A certificate panel left open from the previous station must not float
+  // over the new bench (the mid-cine commit flush inside open() may re-show
+  // the just-completed painting's panel afterwards).
+  rewardPanel?.hide?.();
+  // The opening/hint subtitle must not linger over the freshly opened bench.
+  clearTimeout(subtitleTimer);
+  $('subtitle').hidden = true;
   currentStation = i;
   state = setLastStation(state, p.id);
   persist();
@@ -538,6 +592,10 @@ function refreshObjectiveText() {
 
 function giveConcreteHint({ source = 'button', level = 1 } = {}) {
   if (currentStation < 0) return;
+  // Hints only count toward the star rating while the puzzle is actively
+  // playing: not during the restore cinematic (the commit derives stars from
+  // hintsUsed) and not on the static RestoredView of a certified painting.
+  if (puzzleStage?.phase !== 'playing') return;
   const p = PAINTINGS[currentStation];
   state = addHint(state, p.id);
   persist();
@@ -555,7 +613,15 @@ function giveConcreteHint({ source = 'button', level = 1 } = {}) {
 function useHint() {
   noteActivity();
   if (currentStation >= 0) {
-    giveConcreteHint({ source: 'button', level: 1 });
+    if (puzzleStage?.phase === 'playing') {
+      giveConcreteHint({ source: 'button', level: 1 });
+    } else if (!puzzleStage?.isOpen) {
+      // Bench was collapsed: reopen it and deliver the hint into the fresh view.
+      puzzleStage?.open(currentStation);
+      updateStageChrome();
+      giveConcreteHint({ source: 'button', level: 1 });
+    }
+    // cinematic / done: the stage hint button is disabled; ignore.
   } else {
     showSubtitle(t('hint.center'), 8000);
     audio.hint();
@@ -572,7 +638,16 @@ function fireIdleHint(count) {
 function frameTick(dtSeconds) {
   input?.update(dtSeconds);
   const dtMs = dtSeconds * 1000;
-  puzzleStage?.update(dtMs);
+  // Modals/pause freeze the puzzle views and the cinematic clock (the stage
+  // also has its own paused gate). Guard the dispatch so a view error can
+  // never propagate into the three.js animation callback and kill the loop.
+  if (!activeModal) {
+    try {
+      puzzleStage?.update(dtMs);
+    } catch (err) {
+      console.error('[MemeMuseum] puzzle stage update failed:', err);
+    }
+  }
   const eligible = started && currentStation >= 0 && !activeModal &&
     puzzleStage?.isOpen && puzzleStage.phase === 'playing';
   if (eligible) {
@@ -604,11 +679,15 @@ function openMap() { openCollection('map'); }
 function openArchive() { openCollection('certs'); }
 
 function backToTitle() {
+  clearTimeout(finaleTimer);
+  finaleTimer = null;
   closeAllModals();
   void audio.setPaused(false);
+  puzzleStage?.setPaused?.(false);
   started = false;
   currentStation = -1;
   $('hud').hidden = true;
+  $('station-dock').hidden = true;
   $('title-screen').hidden = false;
   puzzleStage?.close();
   rewardPanel?.hide();
@@ -623,6 +702,12 @@ function onBackground() {
   audio.interrupt();
   input?.clearHover?.();
   persist();
+}
+
+function onForeground() {
+  // Returning from background/host resume: bring audio back without waiting
+  // for a canvas gesture (HUD/modal clicks do not hit the canvas listeners).
+  if (started) void audio.resumeByUser();
 }
 
 // --- Button wiring ----------------------------------------------------------
@@ -675,6 +760,9 @@ for (const id of MODAL_IDS) {
 
 window.addEventListener('beforeunload', persist);
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+// Any user gesture (including HUD/modal/dock clicks outside the 3D canvas)
+// can unlock/resume the audio context.
+document.addEventListener('pointerdown', () => { if (started) void audio.resumeByUser(); }, { passive: true });
 
 // --- Scene + unified input --------------------------------------------------
 try {
@@ -687,6 +775,12 @@ try {
     onSession: (session) => visibility.watch(session),
     hasFocus: visibility.available,
     onContextLost: () => toast(t('error.loadAsset')),
+    onContextRestored: () => {
+      toast(t('error.contextRestored'), 1200);
+      // The three renderer cannot cheaply rebuild all GPU resources here;
+      // reload from the persisted save (every action is persisted).
+      setTimeout(() => location.reload(), 700);
+    },
   });
   document.body.dataset.renderer = 'webgl';
 } catch (err) {
@@ -727,7 +821,11 @@ function commitRestored(p, { durationMs } = {}) {
   const rec = state.paintings[p.id];
   rewardPanel?.show(p, rec, { isFinal: state.gallery.allComplete });
   if (state.gallery.allComplete) {
-    setTimeout(() => {
+    // Track the timer so reset / back-to-title / a later replay cannot leave
+    // a stale finale popping over a fresh state.
+    clearTimeout(finaleTimer);
+    finaleTimer = setTimeout(() => {
+      finaleTimer = null;
       museum?.finale();
       finaleOverlay?.show(state);
     }, 2600);
@@ -756,12 +854,11 @@ puzzleStage = createPuzzleStage({
     refreshObjectiveText();
   },
   onActivity: noteActivity,
-  onWrongHint: (paintingId) => {
-    // GDD §5.4: the auto next-target pulse after a wrong sequence press counts
-    // as one concrete hint toward the star rating.
-    state = addHint(state, paintingId);
+  onWrongAttempt: (paintingId) => {
+    // GDD §6/§7: wrong sequence presses are recorded (and feed the stats) but
+    // never cost stars; the view's next-target pulse is the free teaching cue.
+    state = recordWrongAttempts(state, paintingId);
     persist();
-    refreshObjectiveText();
   },
   onViewComplete: handleViewComplete,
   onCommitRestored: commitRestored,
@@ -819,15 +916,18 @@ function routeKey(action, payload) {
   }
 }
 
-// --- WebXR entry (seam; immersive layer completed later) -------------------
+// --- WebXR entry (seam; immersive puzzle layer completed later) ------------
+// The three puzzles and certificate UI are DOM layers and are not composited
+// into an immersive session yet, so the XR entry stays hidden in this milestone
+// even when the browser reports immersive-vr support (the button used to open
+// a gallery where the puzzles could not be played in-headset). The Android
+// host bridge seam remains for the Vibe Lab packaging milestone.
 const xrButton = $('btn-xr');
 const bridge = globalThis.MemeMuseumHost ?? null;
 if (bridge) xrButton.hidden = false;
-if (navigator.xr) {
-  navigator.xr.isSessionSupported('immersive-vr')
-    .then((ok) => { if (ok) xrButton.hidden = false; })
-    .catch(() => { /* desktop mode */ });
-}
+// Intentionally do not unhide for navigator.xr until the spatial puzzle layer
+// (or a DOM-in-XR composition path) ships.
+void navigator.xr;
 xrButton.addEventListener('click', async () => {
   void audio.unlock();
   if (bridge && !museum?.isPresenting?.()) {

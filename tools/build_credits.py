@@ -44,6 +44,12 @@ for rec in paint_meta["paintings"]:
     }
     full_rel = f"web/art/paintings/{slug}.jpg"
     thumb_rel = f"web/art/paintings/{slug}-thumb.jpg"
+    trim_note = (
+        " A uniform pure-black scan matte was auto-trimmed with the ffmpeg "
+        "border detector in tools/process_paintings.py (crop to the artwork "
+        "edge); the painting content itself is unchanged."
+        if slug == "starry-night" else ""
+    )
     entries.append({
         **common,
         "path": full_rel,
@@ -52,7 +58,7 @@ for rec in paint_meta["paintings"]:
             f"Derived from the Commons {rec['source_kind']} of {rec['commons_file_title']} "
             f"(source {rec['original_width']}x{rec['original_height']}): resized with macOS sips "
             "so the long edge is 2048 px, re-encoded JPEG quality 85, color-managed/tagged to "
-            "sRGB IEC61966-2.1. No content edits; the artwork is unchanged."
+            f"sRGB IEC61966-2.1.{trim_note} No content edits to the artwork; the image is unchanged."
         ),
     })
     entries.append({
@@ -60,6 +66,10 @@ for rec in paint_meta["paintings"]:
         "path": thumb_rel,
         "size_bytes": stat(thumb_rel),
         "modifications": (
+            "Derived from the processed full-size JPEG (after the black-matte trim for "
+            "starry-night): resized with macOS sips to a 512 px long edge, re-encoded JPEG "
+            "quality 82, sRGB. No content edits."
+        ) if slug == "starry-night" else (
             "Derived from the processed full-size JPEG: resized with macOS sips to a 512 px long "
             "edge, re-encoded JPEG quality 82, sRGB. No content edits."
         ),

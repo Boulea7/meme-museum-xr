@@ -171,11 +171,12 @@ export function createMuseumScene({
   onSession,
   hasFocus = () => true,
   onContextLost,
+  onContextRestored,
 } = {}) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.0;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -526,12 +527,16 @@ export function createMuseumScene({
     group.add(sweep);
 
     // Mascot peek anchor just behind the top frame rail (local +X = viewer right).
+    // The anchor sits low enough and the rig is scaled small so only the
+    // head/tuft peek into the safe band above the DOM bench card instead of a
+    // giant cropped yellow dome colliding with the HUD.
     const peekAnchor = new T.Object3D();
     const peekX = (p.id === 'p1' ? 0.30 : p.id === 'p6' ? 0.22 : 0.26);
-    peekAnchor.position.set(peekX, centerY + outerH / 2 - 0.10, -0.02);
+    peekAnchor.position.set(peekX, centerY + outerH / 2 - 0.30, -0.02);
     group.add(peekAnchor);
 
-    // Wall nameplate.
+    // Wall nameplate (hidden while its station bench is open; the stage header
+    // already carries title/author and the plate otherwise clips under dock).
     const plate = makeNameplate(p, t);
     const plateMesh = new T.Mesh(new T.PlaneGeometry(1.08, 0.27),
       new T.MeshBasicMaterial({ map: plate.texture, transparent: true, side: T.DoubleSide }));
@@ -585,7 +590,7 @@ export function createMuseumScene({
 
     scene.add(group);
     return {
-      p, i, group, frameMat, artMesh, artMat, plate, ring, ringMat, key, fill,
+      p, i, group, frameMat, artMesh, artMat, plate, plateMesh, ring, ringMat, key, fill,
       originalTex, vandalTex, vandalCanvas, vandalLang, rippleUniforms,
       restoreOverlay, sweep, peekAnchor, fx: null,
       hover: 0, pulse: 0, selected: false, restored: false, active: false,
@@ -648,11 +653,16 @@ export function createMuseumScene({
     items.forEach((it, idx) => {
       const active = idx === i;
       it.active = active;
-      it.key.visible = true; // lights stay in graph; intensity/shadow switch below
+      // Only the active rig's two spot lights stay in the shader light loop;
+      // inactive rigs are culled from compilation/loop cost on mobile GPUs.
+      it.key.visible = active;
+      it.fill.visible = active;
       if (active) {
-        it.key.intensity = 62;
+        // Tuned down from 62/17 so the warm spot does not blow out the
+        // artwork or wash out the saturated yellow vandal edits under ACES.
+        it.key.intensity = 36;
         it.key.castShadow = true;
-        it.fill.intensity = 17;
+        it.fill.intensity = 10;
       } else {
         it.key.intensity = it.restored ? 18 : 12;
         it.key.castShadow = false;
@@ -660,6 +670,9 @@ export function createMuseumScene({
         // Release the shadow map of a deactivated rig (at most one live map).
         if (it.key.shadow.map) { it.key.shadow.map.dispose(); it.key.shadow.map = null; }
       }
+      // The wall nameplate duplicates the stage header while the bench is open
+      // and its low position clips under the dock for landscape paintings.
+      if (it.plateMesh) it.plateMesh.visible = !active;
       it.selected = active;
     });
   }
@@ -761,6 +774,7 @@ export function createMuseumScene({
   }
 
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onContextLost?.(); });
+  canvas.addEventListener('webglcontextrestored', () => { onContextRestored?.(); });
 
   // --- WebXR controllers (ray + select), same hit volumes ------------------
   const beamGeo = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(0, 0, -1)]);
@@ -822,81 +836,93 @@ export function createMuseumScene({
 
   // --- Frame loop ----------------------------------------------------------
   let previous = 0;
+  let frameErrorLogged = false;
   renderer.setAnimationLoop((ms, frame) => {
-    if (!hasFocus()) { previous = ms; return; }
-    const dt = Math.min(0.05, (ms - previous) * 0.001 || 0);
-    previous = ms;
-    const time = ms * 0.001;
+    // Never let a per-frame view/game error escape the callback: the vendored
+    // three r174 driver reschedules the next rAF only after this callback
+    // returns, so a thrown error would permanently kill the frame chain (and
+    // with it every frame-driven puzzle commit).
+    try {
+      if (!hasFocus()) { previous = ms; return; }
+      const dt = Math.min(0.05, (ms - previous) * 0.001 || 0);
+      previous = ms;
+      const time = ms * 0.001;
 
-    // Camera glide tween.
-    if (tween) {
-      tween.t += dt / tween.dur;
-      const k = easeInOutCubic(Math.min(1, tween.t));
-      camera.position.lerpVectors(tween.fromPos, tween.toPos, k);
-      camTarget.lerpVectors(tween.fromTarget, tween.toTarget, k);
-      if (tween.t >= 1) tween = null;
-    }
-    applyCameraOrientation();
-
-    // Blob life (mascot rig: bench/frame anchor glide + squash states).
-    mascot.update(dt, time);
-    updateFinale(dt);
-
-    // Dust drift (slow rotation; frozen amplitude under reduced motion).
-    dust.rotation.y += dt * (reducedMotion ? 0.002 : 0.012);
-    dust.position.y = Math.sin(time * 0.25) * 0.05 * (reducedMotion ? 0.2 : 1);
-
-    // Station highlight / ring / light pulse / restore FX animation.
-    items.forEach((it, i) => {
-      updateRestoreFx(it, dt);
-      if (finale) {
-        const warm = Math.min(1, finale.t / 3.2);
-        it.key.intensity = (it.active ? 62 : it.restored ? 18 : 12) + warm * 26;
-        it.fill.intensity = (it.active ? 17 : 4) + warm * 8;
+      // Camera glide tween.
+      if (tween) {
+        tween.t += dt / tween.dur;
+        const k = easeInOutCubic(Math.min(1, tween.t));
+        camera.position.lerpVectors(tween.fromPos, tween.toPos, k);
+        camTarget.lerpVectors(tween.fromTarget, tween.toTarget, k);
+        if (tween.t >= 1) tween = null;
       }
-      const wantHover = i === hoveredStation ? 1 : 0;
-      it.hover += (wantHover - it.hover) * Math.min(1, dt * 12);
-      it.pulse = Math.max(0, it.pulse - dt * 1.4);
-      it.frameMat.emissiveIntensity = it.hover * 0.32 + it.pulse * 0.5;
-      const ringPulse = reducedMotion ? 0 : 0.1 * Math.sin(time * 1.6 + i);
-      if (it.restored) {
-        it.ringMat.color.set(PALETTE.teal);
-        it.ringMat.opacity = 0.72 + it.hover * 0.2 + it.pulse * 0.2;
-      } else if (it.selected || i === activeStation) {
-        it.ringMat.color.set(PALETTE.teal);
-        it.ringMat.opacity = 0.6 + ringPulse + it.hover * 0.25 + it.pulse * 0.3;
-      } else {
-        it.ringMat.color.set('#F6E7C8');
-        it.ringMat.opacity = 0.4 + ringPulse + it.hover * 0.3 + it.pulse * 0.3;
-      }
-      const s = 1 + it.hover * 0.1 + it.pulse * 0.18;
-      it.ring.scale.setScalar(s);
-    });
+      applyCameraOrientation();
 
-    // XR pose alignment + controller beams.
-    if (renderer.xr.isPresenting && frame) {
-      if (centerNext) {
-        const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
-        if (pose) {
-          const p = pose.transform.position, o = pose.transform.orientation;
-          poseDir.set(0, 0, -1).applyQuaternion(poseQuat.set(o.x, o.y, o.z, o.w));
-          rig.rotation.y = Math.atan2(poseDir.x, -poseDir.z);
-          rigBase.set(p.x, p.y, p.z).applyQuaternion(rig.quaternion);
-          rig.position.set(-rigBase.x, 1.5 - rigBase.y, -rigBase.z);
-          rig.updateMatrixWorld(true);
-          centerNext = false;
+      // Blob life (mascot rig: bench/frame anchor glide + squash states).
+      mascot.update(dt, time);
+      updateFinale(dt);
+
+      // Dust drift (slow rotation; frozen amplitude under reduced motion).
+      dust.rotation.y += dt * (reducedMotion ? 0.002 : 0.012);
+      dust.position.y = Math.sin(time * 0.25) * 0.05 * (reducedMotion ? 0.2 : 1);
+
+      // Station highlight / ring / light pulse / restore FX animation.
+      items.forEach((it, i) => {
+        updateRestoreFx(it, dt);
+        if (finale) {
+          const warm = Math.min(1, finale.t / 3.2);
+          it.key.intensity = (it.active ? 36 : it.restored ? 18 : 12) + warm * 26;
+          it.fill.intensity = (it.active ? 10 : 4) + warm * 8;
+        }
+        const wantHover = i === hoveredStation ? 1 : 0;
+        it.hover += (wantHover - it.hover) * Math.min(1, dt * 12);
+        it.pulse = Math.max(0, it.pulse - dt * 1.4);
+        it.frameMat.emissiveIntensity = it.hover * 0.32 + it.pulse * 0.5;
+        const ringPulse = reducedMotion ? 0 : 0.1 * Math.sin(time * 1.6 + i);
+        if (it.restored) {
+          it.ringMat.color.set(PALETTE.teal);
+          it.ringMat.opacity = 0.72 + it.hover * 0.2 + it.pulse * 0.2;
+        } else if (it.selected || i === activeStation) {
+          it.ringMat.color.set(PALETTE.teal);
+          it.ringMat.opacity = 0.6 + ringPulse + it.hover * 0.25 + it.pulse * 0.3;
+        } else {
+          it.ringMat.color.set('#F6E7C8');
+          it.ringMat.opacity = 0.4 + ringPulse + it.hover * 0.3 + it.pulse * 0.3;
+        }
+        const s = 1 + it.hover * 0.1 + it.pulse * 0.18;
+        it.ring.scale.setScalar(s);
+      });
+
+      // XR pose alignment + controller beams.
+      if (renderer.xr.isPresenting && frame) {
+        if (centerNext) {
+          const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
+          if (pose) {
+            const p = pose.transform.position, o = pose.transform.orientation;
+            poseDir.set(0, 0, -1).applyQuaternion(poseQuat.set(o.x, o.y, o.z, o.w));
+            rig.rotation.y = Math.atan2(poseDir.x, -poseDir.z);
+            rigBase.set(p.x, p.y, p.z).applyQuaternion(rig.quaternion);
+            rig.position.set(-rigBase.x, 1.5 - rigBase.y, -rigBase.z);
+            rig.updateMatrixWorld(true);
+            centerNext = false;
+          }
+        }
+        for (const { controller, beam } of controllers) {
+          if (!controller.userData.source) { beam.visible = false; continue; }
+          const hit = aimController(controller);
+          beam.visible = true;
+          beam.scale.z = hit ? Math.min(4, hit.distance) : 2.6;
         }
       }
-      for (const { controller, beam } of controllers) {
-        if (!controller.userData.source) { beam.visible = false; continue; }
-        const hit = aimController(controller);
-        beam.visible = true;
-        beam.scale.z = hit ? Math.min(4, hit.distance) : 2.6;
+
+      renderer.render(scene, camera);
+      onFrame?.(dt, time);
+    } catch (err) {
+      if (!frameErrorLogged) {
+        frameErrorLogged = true;
+        console.error('[MemeMuseum] frame loop error (loop kept alive):', err);
       }
     }
-
-    renderer.render(scene, camera);
-    onFrame?.(dt, time);
   });
 
   return {
@@ -909,14 +935,15 @@ export function createMuseumScene({
     snapTurn,
     hintPulse(i) { const it = items[i]; if (it) it.pulse = 1; },
     blobPlay(mode) { mascot.blob.play(mode); },
-    // Mascot staging for the puzzle loop.
+    // Mascot staging for the puzzle loop. Small scale + lowered anchor keeps
+    // the peek inside the safe band and clear of the top HUD pills.
     mascotAtStation(i) {
       const it = items[i];
-      if (it) mascot.setAnchorWorld(peekWorldPosition(it), 0.32);
+      if (it) mascot.setAnchorWorld(peekWorldPosition(it), 0.22);
     },
     mascotPeek(i) {
       const it = items[i];
-      if (it) mascot.peekAt(peekWorldPosition(it), { scale: 0.32 });
+      if (it) mascot.peekAt(peekWorldPosition(it), { scale: 0.22 });
     },
     mascotToBench() { mascot.goBench(); },
     mascotCelebrate({ withHat = false } = {}) { mascot.celebrate({ withHat }); },

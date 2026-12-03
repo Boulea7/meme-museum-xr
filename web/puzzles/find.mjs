@@ -193,13 +193,13 @@ export function createFindView({
     if (out.caught) markCaught(id, { viaDwell: source === 'dwell' });
   }
 
-  for (const target of logic.targets) {
+  for (const [index, target] of logic.targets.entries()) {
     const box = markerBox(target, painting);
     const marker = el('button', 'hit-marker find-marker', {
       type: 'button',
       'data-target-id': target.id,
       style: `left:${box.leftPct}%;top:${box.topPct}%;width:${box.widthPct}%;height:${box.heightPct}%;`,
-      'aria-label': `${t('hud.objective.find', { total: logic.total })} #${target.id}`,
+      'aria-label': t('aria.findMarker', { n: index + 1, total: logic.total }),
     });
     marker.appendChild(dwellRingSvg());
     marker.appendChild(el('span', 'marker-pin', { text: '★', 'aria-hidden': 'true' }));
@@ -277,6 +277,11 @@ export function createFindView({
       loadPaintingImage(painting)
         .then((img) => paintVandal(ctx, size.w, size.h, painting, img, { lang }))
         .catch(() => {});
+      logic.targets.forEach((target, index) => {
+        markers.get(target.id)?.setAttribute(
+          'aria-label', t('aria.findMarker', { n: index + 1, total: logic.total }),
+        );
+      });
     },
     getProgress: () => logic.progress,
     getPatch: progressPayload,

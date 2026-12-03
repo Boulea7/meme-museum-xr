@@ -209,6 +209,9 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
   width: min(680px, calc(100vw - 32px));
   padding: 14px 20px; border-radius: 22px;
   animation: subtitle-in 260ms ease-out;
+  /* The bubble is a non-interactive caption: it must never swallow clicks or
+     drags meant for the painting markers / tiles underneath. */
+  pointer-events: none;
 }
 .subtitle-blob { flex: 0 0 auto; margin-top: 2px; }
 .subtitle-text { margin: 0; font-size: clamp(15px, 1.35vw, 19px); font-weight: 500; line-height: 1.5; }
@@ -273,8 +276,12 @@ body.at-station .subtitle { bottom: calc(152px + env(safe-area-inset-bottom)); }
 .dock-btn.selected { background: var(--teal); color: #fff; box-shadow: 0 8px 20px rgba(46, 125, 123, 0.32); }
 .dock-btn.selected .dock-num { color: rgba(255, 255, 255, 0.82); }
 .dock-btn.selected .dock-star { color: var(--blob); }
-.dock-btn.restored:not(.selected) .dock-star::before { content: "★"; }
+/* The star is a ::before glyph on the empty .dock-star span; show it for
+   restored stations even when the button is the selected one (the old
+   :not(.selected) rule made the current restored station lose its star). */
+.dock-btn.restored .dock-star::before { content: "★"; }
 .dock-btn.restored .dock-star { color: var(--gold); }
+.dock-btn.selected.restored .dock-star { color: var(--blob); }
 
 .center-btn {
   position: absolute; left: clamp(12px, 2.4vw, 40px);
@@ -495,9 +502,17 @@ body.at-station .subtitle { bottom: calc(152px + env(safe-area-inset-bottom)); }
 .archive-modal { width: min(960px, 100%); }
 .cert-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  /* Six certificates always render (locked cards included): a fixed 3-column
+     wall gives two balanced rows instead of 5+1 with an orphan card. */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px; overflow-y: auto; padding: 4px;
   max-height: 70dvh;
+}
+@media (max-width: 720px) {
+  .cert-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+}
+@media (max-width: 420px) {
+  .cert-grid { grid-template-columns: 1fr; }
 }
 .cert-card {
   border-radius: var(--radius-card);
@@ -532,7 +547,8 @@ body.at-station .subtitle { bottom: calc(152px + env(safe-area-inset-bottom)); }
   border: 1px solid rgba(245, 166, 35, 0.4);
   display: flex; gap: 14px; align-items: center;
 }
-.cert-all-banner .trophy { font-size: 34px; }
+.cert-all-banner .trophy { display: inline-flex; flex: 0 0 auto; filter: drop-shadow(0 3px 6px rgba(201, 138, 27, 0.35)); }
+.cert-all-banner .trophy svg { display: block; }
 .cert-all-banner strong { font-family: "Noto Serif SC", serif; font-size: 20px; display: block; }
 .cert-all-banner p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
 
@@ -730,7 +746,22 @@ body.stage-open #objective-bar { display: none; }
 }
 .stage-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
 .stage-hint-btn { min-width: 48px; min-height: 48px; padding: 0 14px; }
+.stage-hint-btn:disabled { opacity: 0.45; cursor: default; transform: none; }
 .stage-close { width: 48px; min-width: 48px; min-height: 48px; padding: 0; }
+/* Compact how-to line for find/sequence (existing i18n strings were dead). */
+.stage-hint-line {
+  flex: 0 0 auto;
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.45;
+  transition: opacity 420ms ease, max-height 420ms ease, margin 420ms ease;
+  max-height: 40px;
+  overflow: hidden;
+}
+.stage-hint-line.is-faded { opacity: 0; max-height: 0; margin-top: 0; }
 .stage-surface {
   flex: 1 1 auto; min-height: 0; position: relative;
   display: flex; align-items: center; justify-content: center;
@@ -836,11 +867,45 @@ body.stage-open #objective-bar { display: none; }
   position: absolute; inset: 0; width: 100%; height: 100%;
   z-index: 3; pointer-events: none; overflow: visible;
 }
+/* Faint full ordered route visible from mount with a slow draw-in so the
+   player can read the order before interacting (GDD §3.2 guide path). */
+.seq-route-path {
+  fill: none; stroke: rgba(46, 125, 123, 0.34); stroke-width: 2;
+  stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100;
+  vector-effect: non-scaling-stroke;
+  animation: seq-route-draw 1.8s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards;
+}
+@keyframes seq-route-draw { to { stroke-dashoffset: 0; } }
 .seq-spiral-path {
   fill: none; stroke: rgba(46, 125, 123, 0.6); stroke-width: 2.5;
   stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100;
   transition: stroke-dashoffset 500ms ease;
   vector-effect: non-scaling-stroke;
+}
+/* Order number badges make the sequence readable even before the path is
+   noticed; the badge turns into a hidden check state once lit. */
+.seq-order {
+  position: absolute; top: -8%; right: -8%;
+  min-width: 20px; height: 20px; padding: 0 5px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--teal-deep);
+  font-size: 12px; font-weight: 800; line-height: 1;
+  box-shadow: 0 2px 8px rgba(74, 58, 32, 0.28), inset 0 0 0 1.5px rgba(46, 125, 123, 0.45);
+  pointer-events: none; z-index: 8;
+  transition: opacity 260ms ease, transform 260ms ease, background 200ms ease, color 200ms ease;
+}
+.seq-marker.is-next .seq-order {
+  background: var(--teal); color: #fff;
+  box-shadow: 0 0 0 3px rgba(46, 125, 123, 0.18), 0 2px 8px rgba(74, 58, 32, 0.28);
+}
+.seq-marker.lit .seq-order { opacity: 0; transform: scale(0.4); }
+/* Gentle breathing on the next expected light (logic.hintTarget). */
+.seq-marker.is-next:not(.lit) .light-orb { animation: seq-next-breathe 1.7s ease-in-out infinite; }
+@keyframes seq-next-breathe {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
 }
 .seq-light-beam {
   position: absolute; inset: 0; z-index: 2; pointer-events: none;
@@ -913,8 +978,28 @@ body.stage-open #objective-bar { display: none; }
   position: relative; border-radius: 8px; overflow: hidden;
   background: #EFE7D6; box-shadow: 0 6px 16px rgba(74, 58, 32, 0.28);
   cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: transform 140ms ease, box-shadow 140ms ease;
 }
 .tile-piece:active { cursor: grabbing; }
+.tile-piece.kb-carrying {
+  outline: 3px solid var(--teal); outline-offset: 2px;
+  transform: scale(1.05); z-index: 12;
+  box-shadow: 0 18px 44px rgba(74, 58, 32, 0.4);
+}
+/* Keyboard cursor for the arrow-move / Enter-drop tile protocol. */
+.tiles-kb-cursor {
+  position: absolute; z-index: 8; border-radius: 10px;
+  border: 3px dashed rgba(46, 125, 123, 0.9);
+  background: rgba(220, 235, 233, 0.35);
+  box-shadow: 0 0 0 3px rgba(46, 125, 123, 0.12);
+  pointer-events: none;
+  transition: left 90ms ease, top 90ms ease;
+}
+.tiles-kb-cursor.can-snap {
+  border-style: solid; border-color: var(--teal);
+  background: rgba(220, 235, 233, 0.55);
+  box-shadow: 0 0 0 4px rgba(46, 125, 123, 0.2);
+}
 .tile-img { position: absolute; inset: 0; background-repeat: no-repeat; }
 .tile-img-orig { opacity: 0; transition: opacity 400ms ease; }
 .tile-piece.healed .tile-img-orig { opacity: 1; }
@@ -996,11 +1081,13 @@ body.stage-open #objective-bar { display: none; }
   box-shadow: var(--shadow-soft);
 }
 .restored-actions {
-  position: absolute; left: 50%; bottom: 16px; z-index: 8;
-  transform: translateX(-50%); display: flex; gap: 10px;
+  position: absolute; left: 0; right: 0; bottom: 16px; z-index: 8;
+  display: flex; gap: 10px; justify-content: center;
+  padding: 0 12px;
 }
 .restored-actions .btn-primary, .restored-actions .btn-secondary {
   min-height: 48px; font-size: 15px; padding: 10px 20px;
+  flex: 0 0 auto; white-space: nowrap;
 }
 
 /* ---------- Collection tabs ---------- */
@@ -1119,10 +1206,16 @@ body.reward-open .puzzle-stage { padding-right: clamp(408px, 30vw, 448px); trans
   .reward-thumb { width: 84px; height: 84px; }
 }
 @media (max-width: 640px) {
+  /* The HUD becomes a two-row grid (~118px tall); the stage top inset must
+     clear it or the stage header/counter slide under the HUD rows. The bottom
+     inset clears the floating "Back to Center" button band above the dock so
+     it cannot overlap the tiles tray's wrapped rows. */
+  .puzzle-stage { inset: 132px 0 150px 0; }
   .stage-header { gap: 10px; flex-wrap: wrap; }
   .stage-progress { order: 3; flex-direction: row; align-items: center; gap: 8px; width: 100%; justify-content: space-between; }
   .stage-actions { margin-left: auto; }
-  .pv-painting-canvas { max-height: calc(100dvh - 300px); }
+  .stage-hint-line { font-size: 12.5px; margin-top: 6px; }
+  .pv-painting-canvas { max-height: calc(100dvh - 320px); }
   .reward-meta { grid-template-columns: 1fr 1fr; }
   .coll-tab { padding: 8px 12px; font-size: 14px; }
 }

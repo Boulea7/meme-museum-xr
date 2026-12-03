@@ -38,6 +38,14 @@ export function createInputController({
     return el && (el.matches?.('input, textarea, select, [contenteditable="true"]') || el.isContentEditable);
   }
 
+  // A focused interactive control owns Space/Enter: let the browser perform
+  // its native activation (button click, role=button handler, etc.) instead
+  // of preventDefault-ing it and routing to the 3D confirm action.
+  function isInteractiveControl(e) {
+    const el = e.target;
+    return Boolean(el && el.matches?.('button, a, [role="button"], input, select, textarea, [contenteditable="true"]'));
+  }
+
   function positionRing(x, y) {
     if (!ringEl) return;
     ringEl.style.left = `${x}px`;
@@ -148,6 +156,8 @@ export function createInputController({
       return;
     }
     if (isFormField(e)) return;
+    // Native button/control activation for Space/Enter (keyboard-only play).
+    if ((code === 'Space' || code === 'Enter') && isInteractiveControl(e)) return;
     if (!GAME_KEYS.has(code)) return;
     let action = null;
     let payload = null;

@@ -90,9 +90,17 @@ export function scheduleChirp(ctx, out, name, { when = 0, volume = 1 } = {}) {
       lfoGain.connect(osc.frequency);
       lfo.start(start);
       lfo.stop(start + decay + 0.05);
+      // Release the LFO graph once its oscillator has stopped.
+      lfo.onended = () => { try { lfoGain.disconnect(); } catch { /* noop */ } };
     }
     osc.start(start);
     osc.stop(start + decay + 0.05);
+    // Disconnect the per-voice gain/filter graph after the voice ends so long
+    // sessions do not accumulate live AudioNode edges.
+    osc.onended = () => {
+      try { env.disconnect(); } catch { /* noop */ }
+      try { filter?.disconnect?.(); } catch { /* noop */ }
+    };
     voices += 1;
   }
   return voices;
@@ -189,13 +197,18 @@ export class MemeAudio {
     }
   }
 
-  // Pause-menu / visibility suspension.
+  // Pause-menu / visibility suspension. A manual resume is a user gesture and
+  // clears the background-interrupted flag so audio can come back even when
+  // the foreground callback has not run yet.
   async setPaused(paused) {
     this.paused = paused;
     if (!this.ctx) return;
     try {
       if (paused) await this.ctx.suspend();
-      else if (!this.interrupted) await this.ctx.resume();
+      else {
+        this.interrupted = false;
+        await this.ctx.resume();
+      }
     } catch { /* ignore */ }
   }
 
@@ -263,6 +276,7 @@ export class MemeAudio {
     env.connect(this.buses.sfx);
     osc.start(t0);
     osc.stop(t0 + dur + 0.04);
+    osc.onended = () => { try { env.disconnect(); } catch { /* noop */ } };
   }
 
   // A soft upward teleport sweep (GDD §12.2).
