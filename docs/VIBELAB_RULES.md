@@ -105,7 +105,7 @@
 | 其他（手动输入 ≤10 字符） | `custom`（CLI 允许自定义串 ≤20 字符） | 否 | 仅人工审核；同上 |
 
 【官方明文】[发布指南](https://developer-cn.picoxr.com/document/distribute/upload-to-vibelab/)「技术栈选型注意」；[提交要求](https://developer-cn.picoxr.com/document/distribute/pico-vibelab-requirements/) 首段；【CLI 0.1.16】`Ne=["android_spatial","unity","ue","godot"]` + custom 校验。
-> 团队先例 `neon-coaster-xr` 使用 `tech_stack: webxr_android_hybrid`（Three.js/WebXR + 薄 Android 壳）：该串长度 20，恰好满足 CLI custom ≤20，但**不满足网页表单「其他手动输入 ≤10 字符」口径**；且按中国 Space Program 赛规字面，纯 WebXR 不属于四赛道任一 SDK 形态，能否参评需官方确认（可先以 Vibe Lab hybrid 上架收 Star）。[本地] `/Users/ln/Developer/Personal/neon-coaster-xr/android/vibelab.yaml`；`creator-platforms.md` 第 226、428 行（待复核 #8）。
+> 团队先例 `neon-coaster-xr` 使用 `tech_stack: webxr_android_hybrid`（Three.js/WebXR + 薄 Android 壳）：该串长度 20，恰好满足 CLI custom ≤20，但**不满足网页表单「其他手动输入 ≤10 字符」口径**；且按中国 Space Program 官方规则 PDF（2026-12-04 核对），赛事设三条赛道、规则另定义四种作品类型；纯 WebXR 网页不属于四种作品类型任一 SDK 形态，能否参评需官方确认（可先以 Vibe Lab hybrid 上架收 Star）。[本地] `/Users/ln/Developer/Personal/neon-coaster-xr/android/vibelab.yaml`；`creator-platforms.md` 第 226、428 行（待复核 #8）。
 
 ---
 
@@ -454,7 +454,9 @@ spatial:
 | 线下真机调试 | 2026-12-04 至 12-18，仅周五/六/日，北京/上海/广州字节办公室，每天 3 时段×2 小时、每城每时段 ≤3 组，先约先得 |
 | 决赛路演及颁奖 | 2026-12-26，北京大钟寺（交通住宿餐食自理） |
 
-四赛道（按主要技术栈/形态选一条，不得同内容跨赛道重复领奖；交叉由主办方赛前确认）：
+**三条赛道**（官方规则 PDF（2026-12-04 核对））：Spatial 空间应用创作、Unity 空间应用创作、沉浸内容创作。同一作品按主要技术栈和应用形态选择一条赛道，不得同内容跨赛道重复领奖；技术栈或应用形态存在交叉时，由主办方在正式评审前确认赛道归属。
+
+**四种作品类型**（按主要技术栈和应用形态归入赛道；第 3、4 类 Unity XR / Unreal XR 同属沉浸内容赛道）：
 
 1. **Android 空间应用**：使用 Android Spatial SDK 开发的 PICO 空间应用（Kotlin Compose）。
 2. **Unity 空间应用**：使用 PICO Unity SDK 的 **PICO Spatial** 开发模式。
@@ -537,7 +539,7 @@ python3 -I tools/vibelab_check.py [gradle-root] [--apk <apk>] [--json]
 | 5 | 网页表单标签与 CLI yaml 标签的口径差异：表单 ≤10 个（字典+自定义），CLI 0.1.16 恰好 1 个预设键；未知 `vibelab_server_*` 键（`utilities`/`accessibility`）后端是否接受 | 官方两入口文档 + CLI zod 实测 | 以实际提交入口校验为准；CLI 路线严格用 11 键；网页路线可多标签 |
 | 6 | 自定义字符串长度：网页表单称其他技术栈/AI IDE 手动输入 ≤10 字符、队友每个 ≤10 字符；CLI schema 允许 custom ai_tool/tech_stack ≤20、teammate ≤20 | 官方发布指南字段表 vs CLI 0.1.16 zod 常量 | 提交时观察表单 maxlength/CLI 校验；Checker 默认按更严 10 |
 | 7 | Vibe Lab 实际审核时长、云打包成功率与常见日志 | 官方营销「24 小时」；团队无真实提交回执 | GazeDrop 首次提交记录真实时间与日志，回写本规则 |
-| 8 | 纯 WebXR/`webxr_android_hybrid` 作品能否参评中国区 Space Program 四赛道 | 赛规按 SDK 形态定义四赛道；Neon Coaster 为 Three.js+薄壳 | 官方社群/赛事咨询确认；先以 Vibe Lab hybrid 上架 |
+| 8 | 纯 WebXR/`webxr_android_hybrid` 作品能否参评中国区 Space Program 三条赛道（对应四种作品类型） | 官方规则 PDF（2026-12-04 核对）按 SDK 形态定义四种作品类型、归为三条赛道；Neon Coaster 为 Three.js+薄壳 | 官方社群/赛事咨询确认；先以 Vibe Lab hybrid 上架 |
 | 9 | Vibe Lab 是否有 APK 体积上限（除 GitHub 单文件 100MB）、视频时长/编码/帧率强制项 | 官方 Vibe Lab 文档仅写素材与单文件限制；CLI 仅校验 MP4 魔数与 500MB | 首次提交/工单确认 |
 | 10 | `pico-release-cli-row`（海外区）当前是否可用、英文发布指南与中文通道差异 | pico-cli 1.0.0 注册表含 row 包；前期调研称美国区暂不可用 | `pico-cli tool list --format json` 实测 |
 | 11 | Vibe Lab 个人免费作品是否强制简体中文隐私政策/UGC 内容检测能力 | 内容准则主要面向中国大陆应用/商店；Vibe Lab 表单字段表无隐私政策项，但区域固定大陆 | 提交表单实际字段 + 平台审核反馈 |
