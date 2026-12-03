@@ -1,0 +1,104 @@
+[
+  {
+    "slug": "mona-lisa",
+    "full": {
+      "path": "web/art/paintings/mona-lisa.jpg",
+      "bytes": 1365861,
+      "width": 1374,
+      "height": 2048,
+      "profile": "sRGB IEC61966-2.1"
+    },
+    "thumb": {
+      "path": "web/art/paintings/mona-lisa-thumb.jpg",
+      "bytes": 53144,
+      "width": 343,
+      "height": 512,
+      "profile": "sRGB IEC61966-2.1"
+    }
+  },
+  {
+    "slug": "starry-night",
+    "full": {
+      "path": "web/art/paintings/starry-night.jpg",
+      "bytes": 1598302,
+      "width": 2048,
+      "height": 1635,
+      "profile": "sRGB IEC61966-2.1"
+    },
+    "thumb": {
+      "path": "web/art/paintings/starry-night-thumb.jpg",
+      "bytes": 111926,
+      "width": 512,
+      "height": 408,
+      "profile": "sRGB IEC61966-2.1"
+    }
+  },
+  {
+    "slug": "the-scream",
+    "full": {
+      "path": "web/art/paintings/the-scream.jpg",
+      "bytes": 1346355,
+      "width": 1620,
+      "height": 2048,
+      "profile": "sRGB IEC61966-2.1"
+    },
+    "thumb": {
+      "path": "web/art/paintings/the-scream-thumb.jpg",
+      "bytes": 86943,
+      "width": 405,
+      "height": 512,
+      "profile": "sRGB IEC61966-2.1"
+    }
+  },
+  {
+    "slug": "girl-pearl-earring",
+    "full": {
+      "path": "web/art/paintings/girl-pearl-earring.jpg",
+      "bytes": 1027037,
+      "width": 1749,
+      "height": 2048,
+      "profile": "sRGB IEC61966-2.1"
+    },
+    "thumb": {
+      "path": "web/art/paintings/girl-pearl-earring-thumb.jpg",
+      "bytes": 53439,
+      "width": 437,
+      "height": 512,
+      "profile": "sRGB IEC61966-2.1"
+    }
+  },
+  {
+    "slug": "great-wave",
+    "full": {
+      "path": "web/art/paintings/great-wave.jpg",
+      "bytes": 1162781,
+      "width": 2048,
+      "height": 1412,
+      "profile": "sRGB IEC61966-2.1"
+    },
+    "thumb": {
+      "path": "web/art/paintings/great-wave-thumb.jpg",
+      "bytes": 86818,
+      "width": 512,
+      "height": 353,
+      "profile": "sRGB IEC61966-2.1"
+    }
+  },
+  {
+    "slug": "birth-of-venus",
+    "full": {
+      "path": "web/art/paintings/birth-of-venus.jpg",
+      "bytes": 758087,
+      "width": 2048,
+      "height": 1221,
+      "profile": "sRGB IEC61966-2.1"
+    },
+    "thumb": {
+      "path": "web/art/paintings/birth-of-venus-thumb.jpg",
+      "bytes": 60665,
+      "width": 512,
+      "height": 305,
+      "profile": "sRGB IEC61966-2.1"
+    }
+  }
+]

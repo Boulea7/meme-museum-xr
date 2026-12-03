@@ -1,0 +1,20 @@
+# macOS / Finder
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Node (zero runtime dependencies; tests use the built-in node:test runner)
+node_modules/
+npm-debug.log*
+
+# Logs and temp
+*.log
+*.tmp
+.cache/
+
+# Local QA profiles / browser state
+.ego-qa/
+*.local
+
+# Python
+__pycache__/

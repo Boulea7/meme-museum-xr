@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DICT, LOCALES, resolveLocale, translate, keyParity, formatDuration, formatDate } from '../web/i18n.mjs';
+import { PAINTINGS } from '../web/catalog.mjs';
+
+test('both locales exist and zh is the default dictionary', () => {
+  assert.deepEqual(LOCALES, ['zh-CN', 'en-US']);
+  assert.ok(DICT['zh-CN'] && DICT['en-US']);
+  assert.equal(translate('zh-CN', 'app.title'), '抽象名画馆 · 黄团修复师');
+  assert.equal(translate('en-US', 'app.title'), 'Meme Museum: Blob Restorer');
+});
+
+test('zh and en dictionaries have identical key sets (GDD §14 parity)', () => {
+  const parity = keyParity();
+  assert.deepEqual(parity, { missingInEn: [], missingInZh: [] });
+});
+
+test('every painting title/author/hint/success/cert key exists in both locales', () => {
+  for (const p of PAINTINGS) {
+    for (const key of [p.titleKey, p.authorKey, p.hintKey, p.successKey, p.certKey]) {
+      assert.ok(DICT['zh-CN'][key], `zh missing ${key}`);
+      assert.ok(DICT['en-US'][key], `en missing ${key}`);
+      assert.notEqual(DICT['zh-CN'][key], key);
+      assert.notEqual(DICT['en-US'][key], key);
+    }
+  }
+});
+
+test('all GDD section 14 core keys are present', () => {
+  const required = [
+    'menu.start', 'menu.continue', 'settings.title', 'settings.resetSave.confirm',
+    'pause.title', 'pause.resume', 'gallery.progress', 'gallery.starsTotal',
+    'hud.objective.find', 'hud.objective.tiles', 'hud.objective.sequence',
+    'hud.hint', 'hud.map', 'hud.archive', 'hud.pause',
+    'blob.greeting', 'blob.giggle', 'blob.oops',
+    'cert.title', 'cert.no', 'cert.all', 'archive.title', 'archive.empty',
+    'toast.saved', 'legal.credits', 'xr.enter', 'hint.keyboard',
+  ];
+  for (const key of required) {
+    assert.ok(DICT['zh-CN'][key], `zh missing ${key}`);
+    assert.ok(DICT['en-US'][key], `en missing ${key}`);
+  }
+});
+
+test('interpolation replaces {vars} and missing keys fall back to the key', () => {
+  assert.equal(translate('zh-CN', 'gallery.progress', { restored: 3 }), '修复进度 3/6');
+  assert.equal(translate('en-US', 'gallery.progress', { restored: 3 }), 'Restoration 3/6');
+  assert.equal(translate('zh-CN', 'cert.no', { no: 7 }), '证书编号 No.7');
+  assert.equal(translate('en-US', 'does.not.exist'), 'does.not.exist');
+});
+
+test('resolveLocale prioritises URL param, stored choice, then browser language', () => {
+  assert.equal(resolveLocale('?lang=en', null, 'zh-CN'), 'en-US');
+  assert.equal(resolveLocale('?lang=zh', 'en-US', 'en-US'), 'zh-CN');
+  assert.equal(resolveLocale('', 'en-US', 'zh-CN'), 'en-US');
+  assert.equal(resolveLocale('', null, 'zh-Hans-CN'), 'zh-CN');
+  assert.equal(resolveLocale('', null, 'en-US'), 'en-US');
+  assert.equal(resolveLocale('', null, ''), 'en-US'); // default English per resolver fallback
+});
+
+test('formatDuration is bilingual and clamps negatives', () => {
+  assert.equal(formatDuration(0, 'zh-CN'), '0 秒');
+  assert.equal(formatDuration(83000, 'zh-CN'), '1 分 23 秒');
+  assert.equal(formatDuration(83000, 'en-US'), '1m 23s');
+  assert.equal(formatDuration(-5000, 'en-US'), '0s');
+});
+
+test('formatDate returns a readable date or empty string for bad input', () => {
+  const zh = formatDate('2026-12-04T10:00:00.000Z', 'zh-CN');
+  const en = formatDate('2026-12-04T10:00:00.000Z', 'en-US');
+  assert.ok(zh.includes('2026'));
+  assert.ok(en.includes('2026'));
+  assert.equal(formatDate('', 'zh-CN'), '');
+  assert.equal(formatDate('not-a-date', 'en-US'), '');
+});

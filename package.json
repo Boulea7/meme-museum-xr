@@ -1,0 +1,16 @@
+{
+  "name": "meme-museum-xr",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "抽象名画馆 · 黄团修复师 — Meme Museum: Blob Restorer (PICO Space Pro spatial puzzle)",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "serve": "python3 -m http.server 8080 --bind 127.0.0.1 --directory web",
+    "serve:qa": "python3 -m http.server 8137 --bind 127.0.0.1 --directory web"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

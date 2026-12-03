@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F1E7">
+  <meta name="description" content="抽象名画馆 · 黄团修复师 — Meme Museum: Blob Restorer. A calm spatial puzzle gallery with six public-domain masterpieces.">
+  <title>抽象名画馆 · 黄团修复师 | Meme Museum</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="museum-canvas" aria-label="三维圆形画廊：移动鼠标注视画作，单击选择，按住拖拽环视"></canvas>
+  <div id="fade-flash" aria-hidden="true"></div>
+
+  <!-- Gaze dwell progress ring (desktop mouse = gaze) -->
+  <div id="dwell-ring" aria-hidden="true">
+    <svg viewBox="0 0 40 40">
+      <circle class="ring-track" cx="20" cy="20" r="17"></circle>
+      <circle class="ring-progress" cx="20" cy="20" r="17"></circle>
+    </svg>
+    <span class="ring-dot"></span>
+  </div>
+
+  <!-- Top HUD -->
+  <header id="hud" class="hud" hidden>
+    <div class="hud-group hud-identity glass">
+      <span class="brand-blob" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="26" height="26"><circle cx="16" cy="18" r="11" fill="#FFD23F"/><path d="M17 8c1-3 4-4 6-3" stroke="#F0B429" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="12.5" cy="17" r="1.8" fill="#33281C"/><circle cx="19.5" cy="17" r="1.8" fill="#33281C"/><path d="M13 21.5c1.8 1.6 4.2 1.6 6 0" stroke="#7A4E12" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+      </span>
+      <div class="hud-title-block">
+        <strong id="hud-painting" class="hud-painting">抽象名画馆</strong>
+        <small id="hud-author" class="hud-author"></small>
+      </div>
+    </div>
+
+    <div class="hud-group hud-progress glass" aria-live="polite">
+      <span id="hud-progress" class="progress-text">修复进度 0/6</span>
+      <span id="hud-stars" class="stars-text" aria-label="总星数">★ 0/18</span>
+    </div>
+
+    <nav class="hud-group hud-actions" aria-label="游戏控制">
+      <button id="btn-hint" type="button" class="icon-btn glass" aria-label="提示 (H)" title="提示 (H)">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="btn-label" data-i18n="hud.hint">提示</span>
+      </button>
+      <button id="btn-map" type="button" class="icon-btn glass" aria-label="画廊地图 (M)" title="画廊地图 (M)">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span class="btn-label" data-i18n="hud.map">地图</span>
+      </button>
+      <button id="btn-archive" type="button" class="icon-btn glass" aria-label="修复档案 (C)" title="修复档案 (C)">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m12 7 1.5 3 3.3.5-2.4 2.3.6 3.2L12 14.5 9 16l.6-3.2-2.4-2.3 3.3-.5L12 7Z" fill="currentColor" opacity=".85"/></svg>
+        <span class="btn-label" data-i18n="hud.archive">证书</span>
+      </button>
+      <button id="btn-lang" type="button" class="chip-btn glass" aria-label="切换语言">EN</button>
+      <button id="btn-settings" type="button" class="icon-btn glass" aria-label="设置" title="设置">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M21.5 12h-2.2M4.7 12H2.5M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6M18.7 18.7l-1.6-1.6M6.9 6.9 5.3 5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button id="btn-pause" type="button" class="icon-btn glass" aria-label="暂停 (Esc)" title="暂停 (Esc)">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.4" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.4" fill="currentColor"/></svg>
+      </button>
+      <button id="btn-xr" type="button" class="chip-btn glass xr-btn" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h13A2.5 2.5 0 0 1 21 8.5v7a2.5 2.5 0 0 1-2.5 2.5H15l-2 2.5h-2L9 18H5.5A2.5 2.5 0 0 1 3 15.5v-7Z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="8.5" cy="12" r="1.6" fill="currentColor"/><circle cx="15.5" cy="12" r="1.6" fill="currentColor"/></svg>
+        <span data-i18n="xr.enter">进入头显</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- Current objective -->
+  <div id="objective-bar" class="objective glass" hidden>
+    <span id="objective-text" class="objective-text"></span>
+    <span id="objective-progress" class="objective-progress"></span>
+  </div>
+
+  <!-- Blob subtitle / hint bubble -->
+  <div id="subtitle" class="subtitle glass" hidden>
+    <span class="subtitle-blob" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="30" height="30"><circle cx="16" cy="18" r="11" fill="#FFD23F"/><path d="M17 8c1-3 4-4 6-3" stroke="#F0B429" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="12.5" cy="17" r="1.8" fill="#33281C"/><circle cx="19.5" cy="17" r="1.8" fill="#33281C"/><path d="M13 21.5c1.8 1.6 4.2 1.6 6 0" stroke="#7A4E12" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+    </span>
+    <p id="subtitle-text" class="subtitle-text"></p>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Bottom station dock -->
+  <nav id="station-dock" class="dock glass" aria-label="六个展厅，数字键 1 至 6 可直达"></nav>
+  <button id="btn-center" type="button" class="center-btn glass" hidden>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span data-i18n="hud.center">回到中央</span>
+  </button>
+
+  <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
+
+  <!-- Title screen -->
+  <section id="title-screen" class="overlay title-overlay">
+    <div class="title-card glass-panel" role="dialog" aria-modal="true" aria-labelledby="title-name">
+      <div class="title-blob" aria-hidden="true">
+        <svg viewBox="0 0 200 200" width="132" height="132">
+          <ellipse cx="100" cy="118" rx="62" ry="54" fill="#FFD23F"/>
+          <ellipse cx="78" cy="146" rx="18" ry="12" fill="#FFD23F"/>
+          <ellipse cx="100" cy="150" rx="20" ry="13" fill="#FFD23F"/>
+          <ellipse cx="122" cy="146" rx="18" ry="12" fill="#FFD23F"/>
+          <path d="M104 66c4-22 22-30 38-22" stroke="#F7C02E" stroke-width="12" fill="none" stroke-linecap="round"/>
+          <circle cx="144" cy="44" r="9" fill="#F7C02E"/>
+          <ellipse cx="78" cy="112" rx="9" ry="11" fill="#33281C"/>
+          <ellipse cx="122" cy="112" rx="9" ry="11" fill="#33281C"/>
+          <circle cx="81" cy="108" r="3" fill="#fff"/>
+          <circle cx="125" cy="108" r="3" fill="#fff"/>
+          <path d="M86 132c8 8 20 8 28 0" stroke="#7A4E12" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <circle cx="62" cy="128" r="9" fill="#FF9E8A" opacity=".35"/>
+          <circle cx="138" cy="128" r="9" fill="#FF9E8A" opacity=".35"/>
+          <rect x="30" y="104" width="16" height="30" rx="8" fill="#F0B429" transform="rotate(18 38 119)"/>
+          <rect x="154" y="104" width="16" height="30" rx="8" fill="#F0B429" transform="rotate(-18 162 119)"/>
+        </svg>
+      </div>
+      <p id="title-kicker" class="title-kicker">PICO SPACE PRO · 坐姿空间解谜</p>
+      <h1 id="title-name" class="title-name">抽象名画馆 · 黄团修复师</h1>
+      <p id="title-sub" class="title-sub">六幅名画，等你修复</p>
+      <div class="title-actions">
+        <button id="btn-start" type="button" class="btn-primary btn-large">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor"/></svg>
+          <span data-i18n="menu.start">开始修复</span>
+        </button>
+        <button id="btn-continue" type="button" class="btn-secondary btn-large" hidden>
+          <span data-i18n="menu.continue">继续修复</span>
+        </button>
+      </div>
+      <div class="title-links">
+        <button id="btn-title-lang" type="button" class="text-btn" aria-label="切换语言">EN</button>
+        <button id="btn-title-settings" type="button" class="text-btn" data-i18n="menu.settings">设置</button>
+        <button id="btn-credits" type="button" class="text-btn" data-i18n="legal.credits">素材与许可</button>
+      </div>
+      <p id="title-foot" class="title-foot">MIT 代码许可 · 公有领域名画 · CC0 素材</p>
+      <p id="title-keyboard" class="title-keyboard"></p>
+    </div>
+  </section>
+
+  <!-- Settings modal -->
+  <div id="settings-modal" class="modal-backdrop" hidden>
+    <section class="modal glass-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <header class="modal-header">
+        <h2 id="settings-title" data-i18n="settings.title">设置</h2>
+        <button id="settings-close" type="button" class="icon-btn modal-close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="modal-body settings-body">
+        <div class="setting-row">
+          <label for="set-language" data-i18n="settings.language">语言 / Language</label>
+          <div class="segmented" id="set-language" role="group">
+            <button type="button" data-lang="zh-CN">简体中文</button>
+            <button type="button" data-lang="en-US">English</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span data-i18n="settings.volume.master">主音量</span>
+          <input id="vol-master" type="range" min="0" max="100" step="1" aria-label="主音量">
+        </div>
+        <div class="setting-row">
+          <span data-i18n="settings.volume.sfx">音效</span>
+          <input id="vol-sfx" type="range" min="0" max="100" step="1" aria-label="音效">
+        </div>
+        <div class="setting-row">
+          <span data-i18n="settings.volume.ambience">环境声</span>
+          <input id="vol-ambience" type="range" min="0" max="100" step="1" aria-label="环境声">
+        </div>
+        <div class="setting-row">
+          <span data-i18n="settings.volume.music">音乐</span>
+          <input id="vol-music" type="range" min="0" max="100" step="1" aria-label="音乐">
+        </div>
+        <div class="setting-row toggle-row">
+          <span data-i18n="settings.subtitles">黄团字幕</span>
+          <button id="tog-subtitles" type="button" class="switch" role="switch" aria-checked="true"><span class="switch-knob"></span></button>
+        </div>
+        <div class="setting-row toggle-row">
+          <span data-i18n="settings.reducedMotion">减少动态效果</span>
+          <button id="tog-reduced" type="button" class="switch" role="switch" aria-checked="false"><span class="switch-knob"></span></button>
+        </div>
+        <div class="setting-row toggle-row">
+          <span data-i18n="settings.highContrast">高对比高亮</span>
+          <button id="tog-contrast" type="button" class="switch" role="switch" aria-checked="false"><span class="switch-knob"></span></button>
+        </div>
+        <div class="setting-row toggle-row">
+          <span data-i18n="settings.haptics">手柄震动</span>
+          <button id="tog-haptics" type="button" class="switch" role="switch" aria-checked="true"><span class="switch-knob"></span></button>
+        </div>
+        <div class="setting-row">
+          <span data-i18n="settings.textScale">文字大小</span>
+          <div class="segmented" id="set-textscale" role="group">
+            <button type="button" data-scale="1" data-i18n="settings.textScale.small">标准</button>
+            <button type="button" data-scale="1.15" data-i18n="settings.textScale.large">大</button>
+            <button type="button" data-scale="1.3" data-i18n="settings.textScale.xlarge">特大</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span data-i18n="settings.dwell">凝视确认时间</span>
+          <div class="segmented wrap" id="set-dwell" role="group">
+            <button type="button" data-dwell="400" data-i18n="settings.dwell.400">快（0.4 秒）</button>
+            <button type="button" data-dwell="600" data-i18n="settings.dwell.600">标准（0.6 秒）</button>
+            <button type="button" data-dwell="800" data-i18n="settings.dwell.800">慢（0.8 秒）</button>
+            <button type="button" data-dwell="1000" data-i18n="settings.dwell.1000">很慢（1.0 秒）</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span data-i18n="settings.snapTurn">转向角度</span>
+          <div class="segmented" id="set-snap" role="group">
+            <button type="button" data-snap="15" data-i18n="settings.snapTurn.15">15°</button>
+            <button type="button" data-snap="30" data-i18n="settings.snapTurn.30">30°</button>
+            <button type="button" data-snap="45" data-i18n="settings.snapTurn.45">45°</button>
+          </div>
+        </div>
+        <div class="setting-row data-row">
+          <button id="btn-export" type="button" class="btn-secondary" data-i18n="settings.exportSave">导出存档</button>
+          <button id="btn-import" type="button" class="btn-secondary" data-i18n="settings.importSave">导入存档</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+        </div>
+        <div class="setting-row danger-row">
+          <button id="btn-reset-save" type="button" class="btn-danger" data-i18n="settings.resetSave">清除全部进度</button>
+          <p id="reset-confirm" class="reset-confirm" hidden data-i18n="settings.resetSave.confirm">再点一次确认清除：所有证书与进度将被删除，且不可撤销。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Pause modal -->
+  <div id="pause-modal" class="modal-backdrop" hidden>
+    <section class="modal glass-panel modal-small" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <h2 id="pause-title" data-i18n="pause.title">暂停</h2>
+      <button id="pause-resume" type="button" class="btn-primary" data-i18n="pause.resume">继续修复</button>
+      <button id="pause-restart" type="button" class="btn-secondary" data-i18n="pause.restartPainting">重新修复本幅</button>
+      <button id="pause-settings" type="button" class="btn-secondary" data-i18n="pause.settings">设置</button>
+      <button id="pause-title-btn" type="button" class="btn-ghost" data-i18n="pause.toTitle">返回标题</button>
+    </section>
+  </div>
+
+  <!-- Map modal -->
+  <div id="map-modal" class="modal-backdrop" hidden>
+    <section class="modal glass-panel map-modal" role="dialog" aria-modal="true" aria-labelledby="map-title">
+      <header class="modal-header">
+        <h2 id="map-title" data-i18n="gallery.map">画廊地图</h2>
+        <button id="map-close" type="button" class="icon-btn modal-close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="map-body">
+        <svg id="map-svg" viewBox="0 0 340 340" class="map-svg" role="img" aria-label="圆形画廊地图"></svg>
+        <div id="map-list" class="map-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Archive / certificates modal -->
+  <div id="archive-modal" class="modal-backdrop" hidden>
+    <section class="modal glass-panel archive-modal" role="dialog" aria-modal="true" aria-labelledby="archive-title">
+      <header class="modal-header">
+        <h2 id="archive-title" data-i18n="archive.title">修复档案</h2>
+        <button id="archive-close" type="button" class="icon-btn modal-close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div id="archive-grid" class="cert-grid"></div>
+    </section>
+  </div>
+
+  <!-- Credits modal -->
+  <div id="credits-modal" class="modal-backdrop" hidden>
+    <section class="modal glass-panel modal-small" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+      <header class="modal-header">
+        <h2 id="credits-title" data-i18n="credits.title">素材与许可</h2>
+        <button id="credits-close" type="button" class="icon-btn modal-close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <p id="credits-body" class="credits-body"></p>
+      <p class="credits-note" data-i18n="legal.pdNote">画作均为公有领域素材；代码以 MIT 许可发布</p>
+      <button id="credits-ok" type="button" class="btn-primary" data-i18n="credits.close">知道了</button>
+    </section>
+  </div>
+</div>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>
