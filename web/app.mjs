@@ -10,6 +10,12 @@ import {
   restoredCount, totalStars, parseSave, completePainting, patchPuzzleState,
 } from './state.mjs';
 import { translate, resolveLocale, formatDate } from './i18n.mjs';
+import {
+  getMemeMuseumHost,
+  createHostStorageAdapter,
+  normalizeHostLocale,
+  hostVibrate,
+} from './host.mjs';
 import { watchVisibility } from './lifecycle.mjs';
 import { createMuseumScene } from './scene.mjs';
 import { createInputController } from './input.mjs';
@@ -20,7 +26,12 @@ import { createIdleHintClock } from './mascot.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const storage = createLocalStorageAdapter(globalThis);
+// Android Vibe Lab host injects globalThis.MemeMuseumHost (locale/save/haptic).
+// When the full contract is present, persist through the app-private bridge;
+// otherwise use the browser localStorage adapter. Both implement the same
+// storage interface consumed by state.mjs.
+const host = getMemeMuseumHost(globalThis);
+const storage = host ? createHostStorageAdapter(host) : createLocalStorageAdapter(globalThis);
 const systemReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 // --- Save / locale ---------------------------------------------------------
@@ -34,7 +45,11 @@ if (loaded.corrupted && loaded.raw) {
 // `!loaded.raw` check skipped the preference on the corrupt path).
 if (!loaded.raw || loaded.corrupted) state = updateSettings(state, { reducedMotion: systemReduced });
 
-let locale = resolveLocale(location.search, state.language, navigator.language);
+// The host locale is the system-language suggestion in the Android WebView;
+// resolveLocale keeps the Chinese-first first-run default and lets ?lang= and
+// the stored choice win (see i18n.resolveLocale).
+const hostLocaleHint = normalizeHostLocale(host?.getLocale?.());
+let locale = resolveLocale(location.search, state.language, hostLocaleHint ?? navigator.language);
 if (locale !== state.language) state = setLanguage(state, locale);
 const t = (key, vars) => translate(locale, key, vars);
 
@@ -52,6 +67,11 @@ let finaleTimer = null;
 function noteActivity() { idleClock.noteActivity(); }
 function haptic(ms = 20) {
   if (!state.settings.haptics) return;
+  if (host) {
+    // The Android bridge clamps the duration to its 100 ms ceiling.
+    hostVibrate(host, ms);
+    return;
+  }
   try { navigator.vibrate?.(ms); } catch { /* desktop / unsupported */ }
 }
 
@@ -358,12 +378,19 @@ function closeSettings() {
   }
   settingsReturn = null;
 }
+// Returns true when the back gesture was consumed (a modal closed or the pause
+// menu opened); false at the title screen with nothing to close, so the Android
+// host can finish the activity.
 function handleEscape() {
-  if (activeModal === 'settings-modal') { closeSettings(); return; }
-  if (activeModal && activeModal !== 'pause-modal') { closeModal(); return; }
-  if (activeModal === 'pause-modal') { closeModal(); return; }
-  if (started) openPause();
+  if (activeModal === 'settings-modal') { closeSettings(); return true; }
+  if (activeModal && activeModal !== 'pause-modal') { closeModal(); return true; }
+  if (activeModal === 'pause-modal') { closeModal(); return true; }
+  if (started) { openPause(); return true; }
+  return false;
 }
+// Native Android host Back/Menu seam: LaunchActivity evaluates
+// `window.__mmPause()` and finishes only when it returns false.
+globalThis.__mmPause = () => handleEscape();
 function openPause() { openModal('pause-modal'); }
 function resumeGame() { closeModal(); }
 
@@ -921,10 +948,12 @@ function routeKey(action, payload) {
 // into an immersive session yet, so the XR entry stays hidden in this milestone
 // even when the browser reports immersive-vr support (the button used to open
 // a gallery where the puzzles could not be played in-headset). The Android
-// host bridge seam remains for the Vibe Lab packaging milestone.
+// host bridge currently provides only locale/save/haptic methods and no
+// openXR, so the button remains hidden there too; it unhides only when a real
+// openXR seam is detected.
 const xrButton = $('btn-xr');
-const bridge = globalThis.MemeMuseumHost ?? null;
-if (bridge) xrButton.hidden = false;
+const bridge = host;
+if (typeof bridge?.openXR === 'function') xrButton.hidden = false;
 // Intentionally do not unhide for navigator.xr until the spatial puzzle layer
 // (or a DOM-in-XR composition path) ships.
 void navigator.xr;

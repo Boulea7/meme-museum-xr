@@ -1,0 +1,86 @@
+# =============================================================================
+# Meme Museum: Blob Restorer — PICO Vibe Lab submission manifest
+# -----------------------------------------------------------------------------
+# Read by the official `@picoxr/pico-release-cli-cn` and by
+# `tools/vibelab_check.py` (rules in tools/vibelab_rules.json +
+# docs/VIBELAB_RULES.md, evidence baseline 2026-12-04).
+#
+# The official CLI strips the team-extension keys (build.working_dir, command,
+# apk_path, abi, min/compile/target_sdk, page_size_kb and the whole `spatial`
+# section); they are consumed by this repo's CI and checker only.
+#
+# NOTE: build.repo_url points at the working repository name; confirm the
+# final GitHub URL / Commit ID at submission time (the local milestone commit
+# is not pushed by this task). Store artwork under store/ is still the
+# starter-generated placeholder set and must be regenerated with
+# tools/make_icon.py / tools/make_poster.py before the real submission.
+# =============================================================================
+
+app:
+  # `pico-release-cli add` writes the numeric App ID here after creating the
+  # cloud draft. Leave null for a fresh app.
+  id: null
+  name: "抽象名画馆 · 黄团修复师"
+  slogan: "在 PICO 空间面板修复六幅被黄团涂鸦的世界名画：三类谜题、中英双语、全程离线的坐姿解谜。"
+  # 1-1000 字符；Markdown 仅允许 H1-H3、加粗、有序/无序列表、超链接、代码块。
+  # 首行按团队既定口径保留 Space Program 参赛前缀；提交前以当期赛事表单/FAQ 复核。
+  description: |
+    【PICO Space Program 参赛作品】
+    抽象名画馆 · 黄团修复师（Meme Museum: Blob Restorer）是一款离线可玩的空间解谜游戏：原创黄色团子黄团把六幅公有领域世界名画（蒙娜丽莎、星夜、呐喊、戴珍珠耳环的少女、神奈川冲浪里、维纳斯的诞生）涂成了抽象名画，玩家通过三类谜题把画作逐一修复。
+    - 找黄团：在画中找出躲藏的黄团涂鸦，支持悬停停留与点击
+    - 光序序列：按编号路线点亮灯光序列，带错误提示与音效
+    - 碎片拼图：拖拽吸附裁切碎片，支持完整键盘协议
+    - 六幅修复证书与终章分享卡；简体中文默认、可切 English；存档与震动经 Android 宿主桥写入应用私有存储
+    Android 宿主对齐 Vibe Lab 云打包规则（Gradle 8.13、AGP 8.13.x、compile/target SDK 35、minSdk 32、仅 arm64-v8a、16KB 页对齐）。Web 核心是无构建依赖的 ES modules + vendored three.js，构建时由 Gradle 从 web/ 同步进 assets，经 WebViewAssetLoader 以 https://appassets.androidplatform.net/ 离线加载，不申请 INTERNET 权限。
+  # CLI yaml 路线：数组去重后必须恰好 1 个官方预设键（docs/VIBELAB_RULES.md §4.4）。
+  tags:
+    - vibelab_server_vibe_app_tag_casual_puzzle
+  category: game          # application | game（小写枚举）
+  icon: store/icon-1024.jpg       # 1024x1024 JPG <=4 MiB（当前为模板生成占位图，待替换）
+  landscape: store/poster-2560x1440.jpg   # 2560x1440 JPG <=5 MiB（当前为模板生成占位图，待替换）
+  detail_images:                  # 1-7 张，每张 2560x1440 <=5 MiB
+    - store/detail-1.jpg
+  videos: []                      # 选填，最多 3 个 {file, cover}，MP4 1080p/1440p <=500 MiB
+
+version:
+  name: "0.1.0"                   # 1-50 字符，用户可见的版本名
+  notes: |
+    首个 Vibe Lab Android 宿主版本：把无依赖 ES-module + three.js 的 Web 核心（三类谜题、中英双语、存档、CC0 音频、证书与分享卡）装入 PICO Spatial Compose 平面面板。WebViewAssetLoader 经 https://appassets.androidplatform.net/ 离线加载 web/ 构建同步产物，关闭文件/内容访问与多窗口，拦截外部导航；新增 MemeMuseumHost 安全桥（getLocale、saveGet、savePut、vibrate；key 限定 meme-museum: 前缀、载荷 256KiB、震动上限 100ms），Web 侧特性检测后用桥存档并回退 localStorage；返回/菜单键经 evaluateJavascript 映射 web 的 __mmPause 暂停入口；新增 Kotlin JVM 单测与 web node:test 用例；Gradle 构建时同步 web/ 到 assets，git 中不提交第二份副本。
+  # contact_email 暂不填写（仓库公开，不写入真实邮箱）；提交表单时由创作者本人提供。
+  # review_notes: "Test path: launch -> title start -> choose station -> play one puzzle -> Back opens pause -> resume"
+
+build:
+  # 与本地仓库目录同名的 GitHub 地址；若最终建仓名不同，提交前更新。
+  repo_url: https://github.com/Boulea7/meme-museum-xr
+  repo_visibility: public          # public | private（私有仓需在 GitHub 配置 PICO Vibe Lab Deploy Key）
+  # commit_sha 省略时 pico-release-cli 使用本地 git HEAD；网页表单需手填完整 40 位 SHA：
+  #   git rev-parse HEAD
+  tech_stack: android_spatial      # android_spatial | unity | ue | godot
+  ai_tool: "Claude Code"           # 预设之一，按真实生产工具链填写
+  ai_model: "Claude Opus 5.5"      # 本宿主里程碑的实际生产模型
+  # 本里程碑为平面 Spatial 面板 + WebView：手柄射线/点击以指针事件驱动 Web 核心，
+  # 只声明已实现的 controller_support；不虚标手势/眼动/MR 能力。
+  features:
+    - controller_support
+  teammates: []                    # 可选，最多 3 人
+
+  # ---- 以下为团队 CI/校验器扩展，官方 CLI 会忽略 ----
+  working_dir: "."                 # 仓库根即 Gradle 根（单应用仓）
+  command: "./gradlew assembleRelease"
+  # 默认（云/CI，release 不挂签名配置）产物为 unsigned APK；
+  # 本地加 -Pvibelab.localDebugSigning=true 时产出 app-release.apk（debug 签名，可 adb 安装）。
+  apk_path: "app/build/outputs/apk/release/app-release-unsigned.apk"
+  abi:
+    - "arm64-v8a"
+  min_sdk: 32                      # 规则上限 <=35；Spatial SDK 6.3.x 团队验证下限 32
+  compile_sdk: 35                  # 允许 35 | 36
+  target_sdk: 35                   # 允许 35 | 36
+  page_size_kb: 16                 # ELF LOAD 对齐 >= 0x4000，checker 按 enforce 校验
+
+spatial:
+  sdk: "com.pico.spatial:bom:6.3.4"
+  icon_spec: "PXRC-Package-R1001"
+  experimental_api: true            # SDK 6.3.4+ 需要 Manifest meta-data pico.spatial.use_experimental_api=1
+  containers:
+    - id: "MainPlanarWindow"       # 对应 AndroidManifest 中 LaunchActivity 的 windowcontainer.id
+      form: "planar"

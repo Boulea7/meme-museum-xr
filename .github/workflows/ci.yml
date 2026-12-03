@@ -1,0 +1,64 @@
+name: CI
+
+# VibeLab Starter continuous integration.
+# Mirrors the PICO Vibe Lab Android Spatial cloud build contract
+# (docs/VIBELAB_RULES.md §3): JDK 17, Gradle wrapper 8.13, AGP 8.13.x,
+# compile/target SDK 35, arm64-v8a only. The cloud signs the release APK itself;
+# this workflow builds the unsigned release variant (no signing flag).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-check:
+    name: assembleRelease + VibeLab rule checker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (matches Vibe Lab cloud)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python for the rule checker and asset scripts
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install checker/image dependencies
+        run: python -m pip install --quiet pyyaml pillow
+
+      - name: Accept Android SDK licenses and install API 35 / build-tools
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Build release APK (cloud-equivalent, unsigned)
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Run VibeLab rule checker (repo/manifest/media + APK zipalign & 16KB ELF)
+        run: python3 tools/vibelab_check.py --apk app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - name: Run tools unit tests (Python isolated mode, stdlib only)
+        run: python3 -I -m unittest discover -s tools
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibelab-starter-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30

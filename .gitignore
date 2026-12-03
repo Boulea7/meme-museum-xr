@@ -18,3 +18,25 @@ npm-debug.log*
 
 # Python
 __pycache__/
+*.pyc
+.venv/
+venv/
+
+# Gradle / Android build outputs (Vibe Lab Android host)
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.cxx/
+
+# Local secrets and Vibe Lab CLI state (never commit)
+.env
+*.keystore
+*.jks
+.vibelab/
+
+# Editor swap files
+*.swp

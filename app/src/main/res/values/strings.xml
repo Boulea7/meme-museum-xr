@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Default (Chinese-first product locale). The Web core renders all in-game
+         strings itself; this label is the launcher / spatial window name. -->
+    <string name="app_name">抽象名画馆</string>
+</resources>
