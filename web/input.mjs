@@ -103,6 +103,10 @@ export function createInputController({
 
   function onPointerUp(e) {
     const wasDragging = pointer.dragging;
+    // Only a press that started on the 3D canvas may activate a station.
+    // Clicks on DOM puzzle markers / glass panels (pointerdown landed there)
+    // must not fall through to the canvas raycast on window pointerup.
+    const startedOnCanvas = pointer.down;
     pointer.down = false;
     pointer.dragging = false;
     try { canvas.releasePointerCapture?.(e.pointerId); } catch { /* noop */ }
@@ -111,6 +115,7 @@ export function createInputController({
       return;
     }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (!startedOnCanvas) return;
     const id = enabled ? pick(e.clientX, e.clientY) : -1;
     if (id >= 0) {
       // A dwell completion for this same visit already activated the station.

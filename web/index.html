@@ -70,7 +70,16 @@
   <div id="objective-bar" class="objective glass" hidden>
     <span id="objective-text" class="objective-text"></span>
     <span id="objective-progress" class="objective-progress"></span>
+    <button id="btn-reopen-stage" type="button" class="objective-open-btn" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l2.2 5.6L20 9.3l-4.4 3.9L17 19l-5-3.2L7 19l1.4-5.8L4 9.3l5.8-.7L12 3Z" fill="currentColor"/></svg>
+      <span data-i18n="stage.reopen">打开修复台</span>
+    </button>
   </div>
+
+  <!-- Puzzle stage / reward panel / finale roots (modules build their UI) -->
+  <div id="puzzle-stage-root"></div>
+  <div id="reward-root"></div>
+  <div id="finale-root"></div>
 
   <!-- Blob subtitle / hint bubble -->
   <div id="subtitle" class="subtitle glass" hidden>
@@ -234,32 +243,28 @@
     </section>
   </div>
 
-  <!-- Map modal -->
-  <div id="map-modal" class="modal-backdrop" hidden>
-    <section class="modal glass-panel map-modal" role="dialog" aria-modal="true" aria-labelledby="map-title">
-      <header class="modal-header">
-        <h2 id="map-title" data-i18n="gallery.map">画廊地图</h2>
-        <button id="map-close" type="button" class="icon-btn modal-close" aria-label="关闭">
+  <!-- Collection panel: gallery map + certificate wall (future spatial window) -->
+  <div id="collection-modal" class="modal-backdrop" hidden>
+    <section class="modal glass-panel collection-modal" role="dialog" aria-modal="true" aria-labelledby="collection-title">
+      <header class="modal-header collection-header">
+        <h2 id="collection-title" data-i18n="collection.title">收藏馆</h2>
+        <div class="coll-tabs" role="tablist" aria-label="Collection views">
+          <button id="coll-tab-map" type="button" class="coll-tab active" role="tab" aria-selected="true" data-tab="map" data-i18n="archive.mapTab">画廊地图</button>
+          <button id="coll-tab-certs" type="button" class="coll-tab" role="tab" aria-selected="false" data-tab="certs" data-i18n="archive.certsTab">证书墙</button>
+        </div>
+        <button id="collection-close" type="button" class="icon-btn modal-close" aria-label="关闭">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
       </header>
-      <div class="map-body">
-        <svg id="map-svg" viewBox="0 0 340 340" class="map-svg" role="img" aria-label="圆形画廊地图"></svg>
-        <div id="map-list" class="map-list"></div>
+      <div class="coll-pane" id="coll-pane-map" role="tabpanel">
+        <div class="map-body">
+          <svg id="map-svg" viewBox="0 0 340 340" class="map-svg" role="img" aria-label="圆形画廊地图"></svg>
+          <div id="map-list" class="map-list"></div>
+        </div>
       </div>
-    </section>
-  </div>
-
-  <!-- Archive / certificates modal -->
-  <div id="archive-modal" class="modal-backdrop" hidden>
-    <section class="modal glass-panel archive-modal" role="dialog" aria-modal="true" aria-labelledby="archive-title">
-      <header class="modal-header">
-        <h2 id="archive-title" data-i18n="archive.title">修复档案</h2>
-        <button id="archive-close" type="button" class="icon-btn modal-close" aria-label="关闭">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
-      </header>
-      <div id="archive-grid" class="cert-grid"></div>
+      <div class="coll-pane" id="coll-pane-certs" role="tabpanel" hidden>
+        <div id="archive-grid" class="cert-grid"></div>
+      </div>
     </section>
   </div>
 

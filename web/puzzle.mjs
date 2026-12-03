@@ -6,8 +6,13 @@
 // 1) 找黄团 — hidden blob collection
 // ---------------------------------------------------------------------------
 
-export function createFindState(targetIds = []) {
-  return { kind: 'find', targetIds: [...targetIds], found: [], guidedShown: [] };
+export function createFindState(targetIds = [], { found = [], guidedShown = [] } = {}) {
+  return {
+    kind: 'find',
+    targetIds: [...targetIds],
+    found: found.filter((id) => targetIds.includes(id)),
+    guidedShown: guidedShown.filter((id) => targetIds.includes(id)),
+  };
 }
 
 // Collect a target. Returns a new state plus { collected, already }.
@@ -33,8 +38,10 @@ export function findProgress(state) {
 // 2) 顺序点亮 — ordered light sequence (errors never reset progress)
 // ---------------------------------------------------------------------------
 
-export function createSequenceState(orderIds = []) {
-  return { kind: 'sequence', order: [...orderIds], step: 0, lit: [], wrong: [] };
+export function createSequenceState(orderIds = [], { step = 0, lit = [], wrong = [] } = {}) {
+  const safeLit = lit.filter((id) => orderIds.includes(id));
+  const safeStep = Number.isInteger(step) ? Math.max(0, Math.min(orderIds.length, step)) : safeLit.length;
+  return { kind: 'sequence', order: [...orderIds], step: safeStep, lit: [...safeLit], wrong: [...wrong] };
 }
 
 // Press a light id. Correct next id advances; any other id is a soft error

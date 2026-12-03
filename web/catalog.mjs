@@ -59,11 +59,11 @@ export const PAINTINGS = [
     color: '#3E5C8A',
     accent: '#F5A623',
     sequence: [
-      { id: 'S1', u: 0.40, v: 0.40, note: 261.63 },
-      { id: 'S2', u: 0.62, v: 0.22, note: 293.66 },
-      { id: 'S3', u: 0.18, v: 0.20, note: 329.63 },
-      { id: 'S4', u: 0.78, v: 0.52, note: 392.0 },
-      { id: 'S5', u: 0.90, v: 0.14, note: 440.0 },
+      { id: 'S1', u: 0.40, v: 0.40, note: 261.63, radiusM: 0.12, glow: 1.0 },
+      { id: 'S2', u: 0.62, v: 0.22, note: 293.66, radiusM: 0.085, glow: 0.85 },
+      { id: 'S3', u: 0.18, v: 0.20, note: 329.63, radiusM: 0.085, glow: 0.85 },
+      { id: 'S4', u: 0.78, v: 0.52, note: 392.0, radiusM: 0.085, glow: 0.8 },
+      { id: 'S5', u: 0.90, v: 0.14, note: 440.0, radiusM: 0.1, glow: 0.95 },
     ],
   },
   {
@@ -107,9 +107,9 @@ export const PAINTINGS = [
     color: '#4A6B57',
     accent: '#0072B2',
     sequence: [
-      { id: 'L1', u: 0.60, v: 0.56, note: 329.63 },
-      { id: 'L2', u: 0.42, v: 0.15, note: 392.0 },
-      { id: 'L3', u: 0.40, v: 0.84, note: 523.25 },
+      { id: 'L1', u: 0.60, v: 0.56, note: 329.63, radiusM: 0.075, glow: 1.0 },
+      { id: 'L2', u: 0.42, v: 0.15, note: 392.0, radiusM: 0.08, glow: 0.7 },
+      { id: 'L3', u: 0.40, v: 0.84, note: 523.25, radiusM: 0.09, glow: 0.45 },
     ],
   },
   {

@@ -9,13 +9,49 @@
 // same station hit volumes (immersive layer completed in a later milestone).
 import * as T from './vendor/three.module.min.js';
 import { PAINTINGS, stationPosition, stationViewPose } from './catalog.mjs';
-import { GALLERY, PALETTE } from './config.mjs';
+import { GALLERY, PALETTE, PUZZLE } from './config.mjs';
 import { createHDRDataTexture } from './hdri.mjs';
 import { loadGLB } from './glb.mjs';
-import { createBlob } from './blob.mjs';
+import { createMascotRig } from './mascot.mjs';
+import { createVandalCanvas, paintVandal, loadPaintingImage } from './vandal.mjs';
 
 const TAU = Math.PI * 2;
 const easeInOutCubic = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+
+// Soft vertical warm band texture for the restore light sweep.
+function makeSweepTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 256, 0);
+  g.addColorStop(0, 'rgba(255,240,205,0)');
+  g.addColorStop(0.42, 'rgba(255,244,214,0.35)');
+  g.addColorStop(0.5, 'rgba(255,252,240,0.95)');
+  g.addColorStop(0.58, 'rgba(255,244,214,0.35)');
+  g.addColorStop(1, 'rgba(255,240,205,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 64);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+
+// Inject a subtle time-driven UV ripple into a standard material's map sample
+// (GDD §4 "parallax/ripple shader" for the few-seconds alive cinematic).
+function attachRippleShader(material, uniforms) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uRippleTime = uniforms.uRippleTime;
+    shader.uniforms.uRippleAmp = uniforms.uRippleAmp;
+    shader.vertexShader = `uniform float uRippleTime;\nuniform float uRippleAmp;\n${shader.vertexShader}`.replace(
+      '#include <uv_vertex>',
+      `#include <uv_vertex>
+       #ifdef USE_MAP
+         vMapUv.x += sin(vMapUv.y * 17.0 + uRippleTime * 1.7) * 0.0022 * uRippleAmp;
+         vMapUv.y += sin(vMapUv.x * 13.0 + uRippleTime * 1.25) * 0.0018 * uRippleAmp;
+       #endif`,
+    );
+  };
+}
 
 function roundedRectShape(w, h, r) {
   const s = new T.Shape();
@@ -129,6 +165,7 @@ function makeMedallionTexture() {
 export function createMuseumScene({
   canvas,
   t,
+  getLocale = () => 'zh-CN',
   onFrame,
   onXRStation,
   onSession,
@@ -325,11 +362,9 @@ export function createMuseumScene({
   scene.add(bench);
   contactShadow(1.35, 0, 0, 0.8);
 
-  // --- The original blob mascot beside the central bench -------------------
-  const blob = createBlob({ reducedMotion });
-  blob.group.scale.setScalar(0.42);
-  blob.group.position.set(0.55, 0, 0.55);
-  scene.add(blob.group);
+  // --- The original 黄团 mascot rig (bench home + frame peek anchors) -----
+  const mascot = createMascotRig({ reducedMotion });
+  scene.add(mascot.group);
   contactShadow(0.32, 0.55, 0.55, 0.7);
 
   // --- CC0 props (GLB, loaded async; failures never break the gallery) ----
@@ -442,15 +477,59 @@ export function createMuseumScene({
     frame.receiveShadow = true;
     group.add(frame);
 
-    // The PD painting itself.
-    const artTex = texLoader.load(p.image);
-    artTex.colorSpace = T.SRGBColorSpace;
-    artTex.anisotropy = maxAniso;
-    const artMesh = new T.Mesh(new T.PlaneGeometry(p.art.w, p.art.h),
-      new T.MeshStandardMaterial({ map: artTex, roughness: 0.88, metalness: 0, envMapIntensity: 0.22 }));
+    // The PD painting. The live map is the runtime vandalised CanvasTexture
+    // (procedural Blob edits); the original scan stays loaded for the restore
+    // crossfade and for restored stations.
+    const originalTex = texLoader.load(p.image);
+    originalTex.colorSpace = T.SRGBColorSpace;
+    originalTex.anisotropy = maxAniso;
+    const vandalLang = { lang: getLocale(), image: null };
+    const vandalCanvas = createVandalCanvas(p, null, { lang: vandalLang.lang });
+    const vandalTex = new T.CanvasTexture(vandalCanvas);
+    vandalTex.colorSpace = T.SRGBColorSpace;
+    vandalTex.anisotropy = maxAniso;
+    const rippleUniforms = { uRippleTime: { value: 0 }, uRippleAmp: { value: 0 } };
+    const artMat = new T.MeshStandardMaterial({
+      map: vandalTex, roughness: 0.88, metalness: 0, envMapIntensity: 0.22,
+    });
+    attachRippleShader(artMat, rippleUniforms);
+    const artMesh = new T.Mesh(new T.PlaneGeometry(p.art.w, p.art.h), artMat);
     artMesh.position.set(0, centerY, 0.014);
     artMesh.receiveShadow = true;
     group.add(artMesh);
+    // Decode the PD scan and repaint the vandal canvas with the real artwork.
+    loadPaintingImage(p).then((img) => {
+      vandalLang.image = img;
+      paintVandal(vandalCanvas.getContext('2d'), vandalCanvas.width, vandalCanvas.height, p, img, { lang: vandalLang.lang });
+      vandalTex.needsUpdate = true;
+    }).catch(() => { /* placeholder vandal art remains */ });
+
+    // Restore crossfade overlay (original map, faded in over the vandal map).
+    const restoreOverlay = new T.Mesh(new T.PlaneGeometry(p.art.w, p.art.h),
+      new T.MeshStandardMaterial({
+        map: originalTex, roughness: 0.88, metalness: 0, envMapIntensity: 0.22,
+        transparent: true, opacity: 0, depthWrite: false,
+      }));
+    restoreOverlay.position.set(0, centerY, 0.02);
+    restoreOverlay.visible = false;
+    group.add(restoreOverlay);
+    attachRippleShader(restoreOverlay.material, rippleUniforms);
+
+    // Warm light-sweep band.
+    const sweep = new T.Mesh(new T.PlaneGeometry(p.art.w * 0.42, p.art.h * 1.08),
+      new T.MeshBasicMaterial({
+        map: makeSweepTexture(), transparent: true, opacity: 0,
+        blending: T.AdditiveBlending, depthWrite: false,
+      }));
+    sweep.position.set(-p.art.w * 0.8, centerY, 0.035);
+    sweep.visible = false;
+    group.add(sweep);
+
+    // Mascot peek anchor just behind the top frame rail (local +X = viewer right).
+    const peekAnchor = new T.Object3D();
+    const peekX = (p.id === 'p1' ? 0.30 : p.id === 'p6' ? 0.22 : 0.26);
+    peekAnchor.position.set(peekX, centerY + outerH / 2 - 0.10, -0.02);
+    group.add(peekAnchor);
 
     // Wall nameplate.
     const plate = makeNameplate(p, t);
@@ -506,7 +585,9 @@ export function createMuseumScene({
 
     scene.add(group);
     return {
-      p, i, group, frameMat, artMesh, plate, ring, ringMat, key, fill,
+      p, i, group, frameMat, artMesh, artMat, plate, ring, ringMat, key, fill,
+      originalTex, vandalTex, vandalCanvas, vandalLang, rippleUniforms,
+      restoreOverlay, sweep, peekAnchor, fx: null,
       hover: 0, pulse: 0, selected: false, restored: false, active: false,
     };
   });
@@ -606,6 +687,79 @@ export function createMuseumScene({
 
   function setHover(i) { hoveredStation = i; }
 
+  // --- Restore cinematic: crossfade + ripple shader + light sweep ----------
+  function startRestoreFx(it, { sweepOnly = false } = {}) {
+    it.fx = {
+      t: 0,
+      dur: reducedMotion ? PUZZLE.cinematic.reducedMs / 1000 : PUZZLE.cinematic.defaultMs / 1000,
+      sweepOnly,
+      finalized: false,
+    };
+    if (!sweepOnly) {
+      it.restoreOverlay.visible = true;
+      it.restoreOverlay.material.opacity = 0;
+    }
+    it.sweep.visible = true;
+    it.sweep.material.opacity = 0;
+    it.rippleUniforms.uRippleAmp.value = 0;
+  }
+
+  function updateRestoreFx(it, dt) {
+    const fx = it.fx;
+    if (!fx) return;
+    fx.t += dt;
+    const k = Math.min(1, fx.t / fx.dur);
+    it.rippleUniforms.uRippleTime.value += dt;
+    it.rippleUniforms.uRippleAmp.value = Math.sin(Math.PI * k) * (reducedMotion ? 0.25 : 1);
+    if (!fx.sweepOnly) {
+      it.restoreOverlay.material.opacity = easeInOutCubic(Math.min(1, Math.max(0, (fx.t - 0.2) / 1.6)));
+    }
+    const sp = Math.min(1, Math.max(0, (fx.t - 0.35) / 2.5));
+    it.sweep.position.x = -it.p.art.w * 0.8 + easeInOutCubic(sp) * it.p.art.w * 1.6;
+    it.sweep.material.opacity = Math.sin(Math.PI * sp) * 0.85;
+    if (k >= 1 && !fx.finalized) {
+      fx.finalized = true;
+      if (!fx.sweepOnly) {
+        it.artMesh.material.map = it.originalTex;
+        it.artMesh.material.needsUpdate = true;
+        it.restoreOverlay.visible = false;
+        it.restoreOverlay.material.opacity = 0;
+      }
+      it.sweep.visible = false;
+      it.sweep.material.opacity = 0;
+      it.rippleUniforms.uRippleAmp.value = 0;
+      it.fx = null;
+    }
+  }
+
+  function peekWorldPosition(it) {
+    const v = new T.Vector3();
+    it.peekAnchor.getWorldPosition(v);
+    return v;
+  }
+
+  // --- Finale: warm all gallery lights + staggered sweeps ------------------
+  let finale = null;
+  function startFinale() {
+    finale = { t: 0, swept: new Set() };
+    mascot.celebrate({ withHat: true, giggle: true });
+  }
+  function updateFinale(dt) {
+    if (!finale) return;
+    finale.t += dt;
+    const warm = Math.min(1, finale.t / 3.2);
+    cove.material.color.lerpColors(new T.Color('#FFF2D2'), new T.Color('#FFD27A'), warm);
+    ceilingA.intensity = 6 + warm * 10;
+    ceilingB.intensity = 6 + warm * 10;
+    items.forEach((it, i) => {
+      if (!finale.swept.has(i) && finale.t > 0.4 + i * 0.45) {
+        finale.swept.add(i);
+        startRestoreFx(it, { sweepOnly: true });
+      }
+    });
+    if (finale.t > 7) finale = null;
+  }
+
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onContextLost?.(); });
 
   // --- WebXR controllers (ray + select), same hit volumes ------------------
@@ -684,15 +838,22 @@ export function createMuseumScene({
     }
     applyCameraOrientation();
 
-    // Blob life.
-    blob.update(dt, time);
+    // Blob life (mascot rig: bench/frame anchor glide + squash states).
+    mascot.update(dt, time);
+    updateFinale(dt);
 
     // Dust drift (slow rotation; frozen amplitude under reduced motion).
     dust.rotation.y += dt * (reducedMotion ? 0.002 : 0.012);
     dust.position.y = Math.sin(time * 0.25) * 0.05 * (reducedMotion ? 0.2 : 1);
 
-    // Station highlight / ring / light pulse animation.
+    // Station highlight / ring / light pulse / restore FX animation.
     items.forEach((it, i) => {
+      updateRestoreFx(it, dt);
+      if (finale) {
+        const warm = Math.min(1, finale.t / 3.2);
+        it.key.intensity = (it.active ? 62 : it.restored ? 18 : 12) + warm * 26;
+        it.fill.intensity = (it.active ? 17 : 4) + warm * 8;
+      }
       const wantHover = i === hoveredStation ? 1 : 0;
       it.hover += (wantHover - it.hover) * Math.min(1, dt * 12);
       it.pulse = Math.max(0, it.pulse - dt * 1.4);
@@ -747,13 +908,42 @@ export function createMuseumScene({
     lookDrag,
     snapTurn,
     hintPulse(i) { const it = items[i]; if (it) it.pulse = 1; },
-    blobPlay(mode) { blob.play(mode); },
-    setReducedMotion(v) { reducedMotion = Boolean(v); blob.setReducedMotion(v); },
+    blobPlay(mode) { mascot.blob.play(mode); },
+    // Mascot staging for the puzzle loop.
+    mascotAtStation(i) {
+      const it = items[i];
+      if (it) mascot.setAnchorWorld(peekWorldPosition(it), 0.32);
+    },
+    mascotPeek(i) {
+      const it = items[i];
+      if (it) mascot.peekAt(peekWorldPosition(it), { scale: 0.32 });
+    },
+    mascotToBench() { mascot.goBench(); },
+    mascotCelebrate({ withHat = false } = {}) { mascot.celebrate({ withHat }); },
+    // Restore cinematic on the wall painting (crossfade + ripple + sweep).
+    playRestore(i) { const it = items[i]; if (it) startRestoreFx(it); },
+    finale() { startFinale(); },
+    setLanguage(locale) {
+      items.forEach((it) => {
+        it.vandalLang.lang = locale;
+        paintVandal(it.vandalCanvas.getContext('2d'), it.vandalCanvas.width, it.vandalCanvas.height,
+          it.p, it.vandalLang.image, { lang: locale });
+        it.vandalTex.needsUpdate = true;
+      });
+    },
+    setReducedMotion(v) { reducedMotion = Boolean(v); mascot.setReducedMotion(v); },
     refreshLabels() { items.forEach(it => it.plate.redraw()); },
     syncState(state) {
       items.forEach((it, i) => {
         const id = PAINTINGS[i].id;
-        it.restored = Boolean(state?.paintings?.[id]?.status === 'restored');
+        const restored = Boolean(state?.paintings?.[id]?.status === 'restored');
+        it.restored = restored;
+        // A restored station (e.g. after reload) shows the original scan at once;
+        // an in-flight restore FX owns the map swap until it finalises.
+        if (restored && !it.fx && it.artMesh.material.map !== it.originalTex) {
+          it.artMesh.material.map = it.originalTex;
+          it.artMesh.material.needsUpdate = true;
+        }
       });
     },
     isPresenting: () => renderer.xr.isPresenting,

@@ -6,13 +6,16 @@ import {
   SAVE_KEY, createInitialState, loadGame, persistGame, clearSave,
   createLocalStorageAdapter, setLanguage, updateSettings, setLastStation,
   markIntroDone, markPanelsViewed, addHint, restartPainting, hasProgress,
-  restoredCount, totalStars, parseSave, completePainting,
+  restoredCount, totalStars, parseSave, completePainting, patchPuzzleState,
 } from './state.mjs';
 import { translate, resolveLocale, formatDate } from './i18n.mjs';
 import { watchVisibility } from './lifecycle.mjs';
 import { createMuseumScene } from './scene.mjs';
 import { createInputController } from './input.mjs';
 import { MemeAudio } from './audio.mjs';
+import { createPuzzleStage } from './puzzle-stage.mjs';
+import { createRewardPanel, createFinaleOverlay } from './reward.mjs';
+import { createIdleHintClock } from './mascot.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -33,6 +36,19 @@ const t = (key, vars) => translate(locale, key, vars);
 
 const audio = new MemeAudio();
 audio.setVolumes(state.settings);
+
+// --- Puzzle / reward / mascot loop state -----------------------------------
+const idleClock = createIdleHintClock({ autoAfterMs: state.settings.autoHintMs ?? 20000 });
+let puzzleStage = null;
+let rewardPanel = null;
+let finaleOverlay = null;
+let collTab = 'map';
+
+function noteActivity() { idleClock.noteActivity(); }
+function haptic(ms = 20) {
+  if (!state.settings.haptics) return;
+  try { navigator.vibrate?.(ms); } catch { /* desktop / unsupported */ }
+}
 
 // --- UI state --------------------------------------------------------------
 let museum = null;
@@ -200,6 +216,7 @@ function render() {
   renderArchive();
   museum?.syncState?.(state);
   museum?.refreshLabels?.();
+  updateStageChrome();
 }
 
 function renderMapList() {
@@ -266,7 +283,7 @@ function formatDurationLocal(ms) {
 }
 
 // --- Modal management -------------------------------------------------------
-const MODAL_IDS = ['settings-modal', 'pause-modal', 'map-modal', 'archive-modal', 'credits-modal'];
+const MODAL_IDS = ['settings-modal', 'pause-modal', 'collection-modal', 'credits-modal'];
 function closeAllModals() {
   MODAL_IDS.forEach((id) => { $(id).hidden = true; });
   activeModal = null;
@@ -277,12 +294,14 @@ function openModal(id) {
   activeModal = id;
   $(id).querySelector('button')?.focus?.();
   if (id === 'pause-modal') void audio.setPaused(true);
+  noteActivity();
 }
 function closeModal() {
   const wasPause = activeModal === 'pause-modal';
   closeAllModals();
   if (wasPause) void audio.setPaused(false);
   settingsReturn = null;
+  noteActivity();
 }
 function openSettings(fromPause = false) {
   settingsReturn = fromPause ? 'pause' : null;
@@ -384,8 +403,13 @@ $('btn-reset-save').addEventListener('click', () => {
   currentStation = -1;
   $('hud').hidden = true;
   $('title-screen').hidden = false;
+  puzzleStage?.close();
+  rewardPanel?.hide();
+  finaleOverlay?.hide();
   museum?.goToCenter({ instant: true });
+  museum?.mascotToBench?.();
   render();
+  updateStageChrome();
   toast(t('settings.resetSave.done'));
 });
 function disarmReset() {
@@ -436,6 +460,8 @@ function changeLanguage(next) {
   locale = next;
   state = setLanguage(state, locale);
   persist();
+  museum?.setLanguage?.(locale);
+  puzzleStage?.setLang?.(locale);
   render();
   audio.uiTick();
 }
@@ -475,33 +501,61 @@ function chooseStation(i, { fromContinue = false } = {}) {
   currentStation = i;
   state = setLastStation(state, p.id);
   persist();
+  input?.clearHover?.();
   museum?.goToStation(i);
+  museum?.mascotAtStation(i);
   flashTransition();
   audio.teleport();
   render();
+  puzzleStage?.open(i);
+  noteActivity();
+  updateStageChrome();
   announce(`${i + 1}. ${t(p.titleKey)}`);
 }
 
 function goCenter() {
   if (currentStation < 0) return;
   currentStation = -1;
+  puzzleStage?.close();
   museum?.goToCenter();
+  museum?.mascotToBench();
   flashTransition();
   audio.uiTick();
   render();
+  updateStageChrome();
+}
+
+function updateStageChrome() {
+  const btn = $('btn-reopen-stage');
+  if (btn) btn.hidden = !(currentStation >= 0 && !puzzleStage?.isOpen);
+}
+
+function refreshObjectiveText() {
+  if (currentStation < 0) return;
+  const p = PAINTINGS[currentStation];
+  $('objective-progress').textContent = objectiveProgressText(p);
+}
+
+function giveConcreteHint({ source = 'button', level = 1 } = {}) {
+  if (currentStation < 0) return;
+  const p = PAINTINGS[currentStation];
+  state = addHint(state, p.id);
+  persist();
+  refreshObjectiveText();
+  showSubtitle(t(p.hintKey), 11000);
+  audio.hint();
+  museum?.hintPulse(currentStation);
+  museum?.mascotPeek(currentStation);
+  museum?.blobPlay('point');
+  puzzleStage?.hint({ level });
+  if (source === 'button') toast(t('toast.hintUsed'), 2200);
+  announce(t(p.hintKey));
 }
 
 function useHint() {
+  noteActivity();
   if (currentStation >= 0) {
-    const p = PAINTINGS[currentStation];
-    state = addHint(state, p.id);
-    persist();
-    render();
-    showSubtitle(t(p.hintKey), 11000);
-    audio.hint();
-    museum?.hintPulse(currentStation);
-    museum?.blobPlay('point');
-    toast(t('toast.hintUsed'), 2200);
+    giveConcreteHint({ source: 'button', level: 1 });
   } else {
     showSubtitle(t('hint.center'), 8000);
     audio.hint();
@@ -509,20 +563,45 @@ function useHint() {
   }
 }
 
-function openMap() {
-  state = markPanelsViewed(state, { map: true });
+// 20 s idle: Blob peeks from the frame and pulses the next unfinished target.
+function fireIdleHint(count) {
+  if (currentStation < 0) return;
+  giveConcreteHint({ source: 'idle', level: count >= 2 ? 2 : 1 });
+}
+
+function frameTick(dtSeconds) {
+  input?.update(dtSeconds);
+  const dtMs = dtSeconds * 1000;
+  puzzleStage?.update(dtMs);
+  const eligible = started && currentStation >= 0 && !activeModal &&
+    puzzleStage?.isOpen && puzzleStage.phase === 'playing';
+  if (eligible) {
+    const r = idleClock.update(dtMs);
+    if (r.triggered) fireIdleHint(r.count);
+  }
+}
+
+function switchCollectionTab(tab) {
+  collTab = tab === 'certs' ? 'certs' : 'map';
+  $('coll-pane-map').hidden = collTab !== 'map';
+  $('coll-pane-certs').hidden = collTab !== 'certs';
+  document.querySelectorAll('.coll-tab').forEach((b) => {
+    const on = b.dataset.tab === collTab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+}
+function openCollection(tab = 'map') {
+  state = markPanelsViewed(state, { map: tab === 'map', archive: tab === 'certs' });
   persist();
   renderMapList();
-  openModal('map-modal');
-  audio.uiTick();
-}
-function openArchive() {
-  state = markPanelsViewed(state, { archive: true });
-  persist();
   renderArchive();
-  openModal('archive-modal');
+  switchCollectionTab(tab);
+  openModal('collection-modal');
   audio.uiTick();
 }
+function openMap() { openCollection('map'); }
+function openArchive() { openCollection('certs'); }
 
 function backToTitle() {
   closeAllModals();
@@ -531,8 +610,13 @@ function backToTitle() {
   currentStation = -1;
   $('hud').hidden = true;
   $('title-screen').hidden = false;
+  puzzleStage?.close();
+  rewardPanel?.hide();
+  finaleOverlay?.hide();
   museum?.goToCenter({ instant: true });
+  museum?.mascotToBench?.();
   render();
+  updateStageChrome();
 }
 
 function onBackground() {
@@ -561,16 +645,23 @@ $('pause-restart').addEventListener('click', () => {
     state = restartPainting(state, PAINTINGS[currentStation].id);
     persist();
     render();
+    puzzleStage?.reload();
+    noteActivity();
     toast(t('pause.restartDone'));
   }
   resumeGame();
 });
-$('map-close').addEventListener('click', closeModal);
-$('archive-close').addEventListener('click', closeModal);
+$('collection-close').addEventListener('click', closeModal);
+document.querySelectorAll('.coll-tab').forEach((b) => {
+  b.addEventListener('click', () => { switchCollectionTab(b.dataset.tab); audio.uiTick(); });
+});
 $('credits-close').addEventListener('click', closeModal);
 $('credits-ok').addEventListener('click', closeModal);
 $('btn-credits').addEventListener('click', () => openModal('credits-modal'));
 $('btn-center').addEventListener('click', goCenter);
+$('btn-reopen-stage').addEventListener('click', () => {
+  if (currentStation >= 0) { puzzleStage?.open(currentStation); noteActivity(); updateStageChrome(); }
+});
 
 // Clicking a backdrop closes the top modal (except settings? allow all).
 for (const id of MODAL_IDS) {
@@ -590,7 +681,8 @@ try {
   museum = createMuseumScene({
     canvas: $('museum-canvas'),
     t,
-    onFrame: (dt) => input?.update(dt),
+    getLocale: () => locale,
+    onFrame: (dt) => frameTick(dt),
     onXRStation: (i) => chooseStation(i),
     onSession: (session) => visibility.watch(session),
     hasFocus: visibility.available,
@@ -616,6 +708,96 @@ input = createInputController({
   onFirstGesture: () => { if (started) void audio.resumeByUser(); },
 });
 input.setEnabled(false); // title screen first; enabled on Start
+
+// --- Puzzle stage + reward + finale composition -----------------------------
+function handleViewComplete(p, { durationMs } = {}) {
+  noteActivity();
+  audio.complete();
+  showSubtitle(t(p.successKey), 9000);
+  const idx = PAINTINGS.findIndex((x) => x.id === p.id);
+  museum?.playRestore(idx);
+  museum?.mascotCelebrate({ withHat: p.id === 'p6' });
+  void durationMs;
+}
+
+function commitRestored(p, { durationMs } = {}) {
+  state = completePainting(state, p.id, { durationMs: Math.max(1000, Math.round(durationMs ?? 0)) });
+  persist();
+  render();
+  const rec = state.paintings[p.id];
+  rewardPanel?.show(p, rec, { isFinal: state.gallery.allComplete });
+  if (state.gallery.allComplete) {
+    setTimeout(() => {
+      museum?.finale();
+      finaleOverlay?.show(state);
+    }, 2600);
+  }
+}
+
+function nextUnrestoredStation() {
+  if (currentStation < 0) return 0;
+  for (let k = 1; k <= PAINTINGS.length; k++) {
+    const i = (currentStation + k) % PAINTINGS.length;
+    if (state.paintings[PAINTINGS[i].id]?.status !== 'restored') return i;
+  }
+  return (currentStation + 1) % PAINTINGS.length;
+}
+
+puzzleStage = createPuzzleStage({
+  root: $('puzzle-stage-root'),
+  t,
+  getLocale: () => locale,
+  getState: () => state,
+  audio,
+  haptic,
+  onPatch: (paintingId, patch) => {
+    state = patchPuzzleState(state, paintingId, patch);
+    persist();
+    refreshObjectiveText();
+  },
+  onActivity: noteActivity,
+  onWrongHint: (paintingId) => {
+    // GDD §5.4: the auto next-target pulse after a wrong sequence press counts
+    // as one concrete hint toward the star rating.
+    state = addHint(state, paintingId);
+    persist();
+    refreshObjectiveText();
+  },
+  onViewComplete: handleViewComplete,
+  onCommitRestored: commitRestored,
+  onHintButton: useHint,
+  onClose: updateStageChrome,
+  onReplay: (i) => {
+    state = restartPainting(state, PAINTINGS[i].id);
+    persist();
+    render();
+    puzzleStage?.open(i);
+    noteActivity();
+  },
+  onViewCert: () => openCollection('certs'),
+});
+
+rewardPanel = createRewardPanel({
+  root: $('reward-root'),
+  t,
+  getLocale: () => locale,
+  audio,
+  onNext: () => {
+    if (rewardPanel?.current?.isFinal) openCollection('certs');
+    else chooseStation(nextUnrestoredStation());
+  },
+  onCollection: () => openCollection('certs'),
+  onStay: () => puzzleStage?.reload(),
+});
+
+finaleOverlay = createFinaleOverlay({
+  root: $('finale-root'),
+  t,
+  getLocale: () => locale,
+  audio,
+  onCollection: () => openCollection('certs'),
+  onRoam: () => noteActivity(),
+});
 
 function routeKey(action, payload) {
   if (action === 'escape') { handleEscape(); return; }
@@ -679,5 +861,30 @@ globalThis.MemeMuseum = {
     persist();
     render();
     return state;
+  },
+  // Headless QA / screenshot seams for the puzzle + reward loop.
+  qa: {
+    start: () => startGame(false),
+    chooseStation,
+    goCenter,
+    openCollection: (tab) => openCollection(tab ?? 'map'),
+    closeModal,
+    openStage: () => puzzleStage?.open(currentStation),
+    closeStage: () => { puzzleStage?.close(); updateStageChrome(); },
+    stage: () => ({
+      open: puzzleStage?.isOpen ?? false,
+      phase: puzzleStage?.phase ?? null,
+      kind: puzzleStage?.viewKind ?? null,
+      index: puzzleStage?.currentIndex ?? -1,
+    }),
+    // Solve the active puzzle through its real logic (triggers the full
+    // completion → cinematic → certificate flow).
+    completeStage: () => puzzleStage?.qaComplete(),
+    rewardOpen: () => rewardPanel?.isOpen ?? false,
+    finaleOpen: () => finaleOverlay?.isOpen ?? false,
+    showFinale: () => finaleOverlay?.show(state),
+    rewardCurrent: () => rewardPanel?.current ?? null,
+    state: () => state,
+    locale: () => locale,
   },
 };
