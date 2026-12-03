@@ -1,0 +1,185 @@
+// Repository DOM smoke test (node --test, no network, no jsdom dependency).
+// It boots the real web/app.mjs composition root against the minimal DOM stub
+// in test/helpers/mini-dom.mjs (which parses the shipped web/index.html), then
+// drives the same DOM buttons the Chrome CDP smoke script used to drive:
+//   title screen → Start → first station (Mona Lisa / find-blobs) puzzle
+//   appears → solve through the real puzzle logic → progress persists and the
+//   HUD updates to 1/6. It also exercises the §3.2 guide auto-start and the
+//   Settings → Replay Intro Guide entry.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { installMiniDom } from './helpers/mini-dom.mjs';
+import { translate } from '../web/i18n.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, '..');
+const indexHtml = readFileSync(path.join(repoRoot, 'web', 'index.html'), 'utf8');
+
+// Reduced-motion stub preference shortens the restore cinematic safety timer
+// (2.6 s instead of 5.2 s); the commit still goes through the real timeout.
+const env = installMiniDom({ html: indexHtml, reducedMotion: true });
+const { doc } = env;
+const $ = (id) => doc.getElementById(id);
+
+// Boot the real app after the DOM/global stub is installed.
+await import('../web/app.mjs');
+const MemeMuseum = globalThis.MemeMuseum;
+assert.ok(MemeMuseum, 'app exposes the MemeMuseum QA seam');
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(predicate, { timeout = 9000, interval = 40, label = 'condition' } = {}) {
+  const deadline = Date.now() + timeout;
+  let lastError;
+  while (Date.now() < deadline) {
+    try {
+      const value = predicate();
+      if (value) return value;
+    } catch (err) {
+      lastError = err;
+    }
+    await sleep(interval);
+  }
+  throw new Error(`timed out waiting for ${label}${lastError ? `: ${lastError.message}` : ''}`);
+}
+
+test('DOM smoke: title → start → first find puzzle → progress changes after completion', async () => {
+  // --- 1. Boot lands on the title screen with the real Start button --------
+  assert.equal($('title-screen').hidden, false, 'title screen visible at boot');
+  assert.equal($('hud').hidden, true, 'HUD hidden on title');
+  assert.equal($('station-dock').hidden, true, 'dock hidden on title');
+  assert.ok($('btn-start'), 'Start button exists in parsed index.html');
+  assert.equal(MemeMuseum.state.schemaVersion, 1);
+  assert.equal(MemeMuseum.qa.guideState().active, false, 'guide idle before Start');
+
+  // The six dock buttons are built by app.mjs from the catalog.
+  // (They are created at module scope, before any click.)
+  assert.equal($('station-dock').querySelectorAll('.dock-btn').length, 6);
+
+  // --- 2. Click the real Start button (wired by app.mjs) -------------------
+  $('btn-start').click();
+
+  await waitFor(() => $('title-screen').hidden === true, { label: 'title hidden after start' });
+  assert.equal($('hud').hidden, false, 'HUD shown after Start');
+  assert.equal($('station-dock').hidden, false, 'dock shown after Start');
+  assert.equal(MemeMuseum.state.stats.sessions >= 2, true, 'session bumped on Start');
+
+  // The §3.2 guide auto-starts for a fresh save and enters the gallery beat,
+  // highlighting the first station dock button.
+  await waitFor(
+    () => MemeMuseum.qa.guideState().phase === 'gallery' && MemeMuseum.qa.guideState().active,
+    { label: 'guide gallery phase' },
+  );
+  const dockButtons = $('station-dock').querySelectorAll('.dock-btn');
+  await waitFor(
+    () => dockButtons[0].classList.contains('guide-gallery-target'),
+    { label: 'first dock button guide-marked' },
+  );
+  assert.equal($('guide-layer').classList.contains('active'), true);
+
+  // --- 3. Choose station 1 through the real dock button --------------------
+  dockButtons[0].click();
+
+  await waitFor(
+    () => MemeMuseum.qa.stage().open && MemeMuseum.qa.stage().kind === 'find',
+    { label: 'p1 find stage open' },
+  );
+  const stage = $('puzzle-stage-root').querySelector('.puzzle-stage');
+  assert.ok(stage, 'puzzle stage element mounted');
+  assert.equal(stage.hidden, false, 'stage visible');
+
+  const markers = stage.querySelectorAll('.find-marker');
+  assert.equal(markers.length, 5, 'Mona Lisa find puzzle has 5 markers');
+  const big = stage.querySelector('[data-target-id="p1-big"]');
+  assert.ok(big, 'the big guided blob marker exists');
+  assert.equal(big.classList.contains('guided'), true, 'opening big blob carries the catalog guided pulse');
+
+  // The guide locks its strongest cue onto the first target after the
+  // teleport settle delay (620 ms fake-real timer).
+  await waitFor(
+    () => MemeMuseum.qa.guideState().phase === 'station'
+      && big.classList.contains('guide-focus-target'),
+    { timeout: 3000, label: 'guide station focus on first marker' },
+  );
+
+  // --- 4. Solve through the real puzzle logic -----------------------------
+  const solved = MemeMuseum.qa.completeStage();
+  assert.equal(solved, true, 'qaComplete drives the active find view');
+
+  // Progress patch reaches the objective counter immediately.
+  await waitFor(
+    () => $('objective-progress').textContent.includes('5/5'),
+    { label: 'objective counter 5/5' },
+  );
+  const dots = stage.querySelectorAll('[data-role="dots"] .stage-dot');
+  assert.equal(dots.length, 5);
+  assert.equal([...dots].every((d) => d.classList.contains('on')), true, 'all five progress dots lit');
+
+  // The restore cinematic commits via its safety timer (no rAF loop in the
+  // stub because the WebGL scene fails fast and app keeps museum=null).
+  await waitFor(
+    () => MemeMuseum.state.paintings.p1.status === 'restored',
+    { timeout: 9000, label: 'p1 committed restored' },
+  );
+  assert.match($('hud-progress').textContent, /修复进度 1\/6/, 'top HUD progress changed to 1/6');
+  assert.equal(MemeMuseum.state.paintings.p1.bestStars >= 1, true);
+  assert.equal(MemeMuseum.state.certificates.some((c) => c.id === 'cert.p1'), true);
+
+  // The guide script finishes its outro and persists intro60sDone so the
+  // orchestration never auto-plays again for this save.
+  await waitFor(
+    () => MemeMuseum.state.tutorial.intro60sDone === true
+      && MemeMuseum.qa.guideState().active === false,
+    { timeout: 5000, label: 'guide completed and persisted' },
+  );
+
+  // The certificate reward panel opens through the real commit path.
+  await waitFor(() => MemeMuseum.qa.rewardOpen(), { timeout: 3000, label: 'reward panel open' });
+  assert.equal($('reward-panel').hidden, false);
+});
+
+test('settings offers Replay Intro Guide and restarts the visual orchestration', async () => {
+  // Open settings through the real HUD button (openModal hides the reward).
+  $('btn-settings').click();
+  assert.equal($('settings-modal').hidden, false, 'settings modal opens');
+
+  const replay = $('btn-replay-guide');
+  assert.ok(replay, 'replay-guide button is in the shipped settings markup');
+  assert.equal(replay.querySelector('span[data-i18n="settings.replayGuide"]').textContent, '重看引导');
+
+  // Clicking replay closes the modal and restarts the guide at the gallery
+  // beat (the app resets station 1's active run so the scripted beats replay).
+  replay.click();
+
+  await waitFor(() => $('settings-modal').hidden === true, { label: 'settings closed by replay' });
+  await waitFor(
+    () => MemeMuseum.qa.guideState().active === true
+      && MemeMuseum.qa.guideState().phase === 'gallery',
+    { label: 'replayed guide in gallery phase' },
+  );
+  const dockButtons = $('station-dock').querySelectorAll('.dock-btn');
+  assert.equal(dockButtons[0].classList.contains('guide-gallery-target'), true);
+  assert.equal($('guide-layer').classList.contains('active'), true);
+
+  // Stop the guide's tracking interval so the test process can drain.
+  MemeMuseum.qa.guideCancel();
+  assert.equal(MemeMuseum.qa.guideState().active, false);
+});
+
+test('language toggle re-renders the new guide strings in English', () => {
+  MemeMuseum.changeLanguage('en-US');
+  assert.equal(MemeMuseum.locale, 'en-US');
+  const replaySpan = $('btn-replay-guide').querySelector('span[data-i18n]');
+  assert.equal(replaySpan.textContent, 'Replay Intro Guide');
+  // The GDD §3.2 script lines ship with full English parity.
+  assert.match(translate('en-US', 'p1.blobLine1'), /biggest me/);
+  assert.match(translate('en-US', 'p1.blobLine2'), /hiding/);
+  MemeMuseum.changeLanguage('zh-CN');
+  assert.equal(
+    $('btn-replay-guide').querySelector('span[data-i18n]').textContent,
+    '重看引导',
+  );
+});

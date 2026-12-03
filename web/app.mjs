@@ -23,6 +23,7 @@ import { MemeAudio } from './audio.mjs';
 import { createPuzzleStage } from './puzzle-stage.mjs';
 import { createRewardPanel, createFinaleOverlay } from './reward.mjs';
 import { createIdleHintClock } from './mascot.mjs';
+import { createGuideLayer, createGuideOverlay, createGuideDirector } from './guide.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -349,6 +350,7 @@ function openModal(id) {
   if (id === 'pause-modal') void audio.setPaused(true);
   // Freeze puzzle simulation + cinematic clock while any modal is open.
   puzzleStage?.setPaused?.(true);
+  guide?.setPaused?.(true);
   noteActivity();
 }
 function closeModal() {
@@ -356,6 +358,7 @@ function closeModal() {
   closeAllModals();
   if (wasPause) void audio.setPaused(false);
   puzzleStage?.setPaused?.(false);
+  guide?.setPaused?.(false);
   settingsReturn = null;
   noteActivity();
 }
@@ -372,9 +375,12 @@ function closeSettings() {
     activeModal = 'pause-modal';
     // Settings was opened over pause; the stage stays frozen.
     puzzleStage?.setPaused?.(true);
+    // The pause menu is still open, so the guide stays suspended too.
+    guide?.setPaused?.(true);
   } else {
     activeModal = null;
     puzzleStage?.setPaused?.(false);
+    guide?.setPaused?.(false);
   }
   settingsReturn = null;
 }
@@ -446,6 +452,7 @@ document.querySelectorAll('#set-dwell button').forEach((b) =>
   b.addEventListener('click', () => applySettingPatch({ dwellMs: Number(b.dataset.dwell) })));
 document.querySelectorAll('#set-snap button').forEach((b) =>
   b.addEventListener('click', () => applySettingPatch({ snapTurnDeg: Number(b.dataset.snap) })));
+$('btn-replay-guide').addEventListener('click', replayGuide);
 
 $('btn-reset-save').addEventListener('click', () => {
   const btn = $('btn-reset-save');
@@ -467,6 +474,7 @@ $('btn-reset-save').addEventListener('click', () => {
   persist();
   disarmReset();
   closeAllModals();
+  guide?.cancel();
   started = false;
   currentStation = -1;
   $('hud').hidden = true;
@@ -540,6 +548,33 @@ function changeLanguage(next) {
 }
 function toggleLanguage() { changeLanguage(locale === 'zh-CN' ? 'en-US' : 'zh-CN'); }
 
+// Settings → "Replay Intro Guide": re-run the GDD §3.2 zero-text script from
+// the gallery-center beat. Works from the title settings (boots the game) and
+// from in-game/pause settings (returns to center first). The scripted first
+// beat targets station 1's find puzzle; a certified p1 opens the RestoredView,
+// so its active run is reset with restartPainting (certificate and best stars
+// are preserved) to keep the first-target / first-pinch beats playable.
+function replayGuide() {
+  settingsReturn = null;
+  closeAllModals();
+  void audio.setPaused(false);
+  puzzleStage?.setPaused?.(false);
+  rewardPanel?.hide?.();
+  finaleOverlay?.hide?.();
+  if (!started) {
+    startGame(false);
+    guide?.start();
+    return;
+  }
+  if (currentStation >= 0) goCenter();
+  state = restartPainting(state, PAINTINGS[0].id);
+  persist();
+  render();
+  updateStageChrome();
+  toast(t('toast.guideReplay'), 2400);
+  guide?.start();
+}
+
 function startGame(continuing = false) {
   if (started) return;
   started = true;
@@ -550,7 +585,10 @@ function startGame(continuing = false) {
   $('hud').hidden = false;
   $('station-dock').hidden = false;
   input?.setEnabled(true);
-  state = bumpSession(markIntroDone(state));
+  // The §3.2 zero-text guide owns tutorial.intro60sDone: it is marked only
+  // when the scripted beats finish (see guide onFinish), not at click time.
+  const runIntroGuide = !state.tutorial.intro60sDone;
+  state = bumpSession(state);
   persist();
   const lastId = state.gallery.lastStation;
   const lastIndex = PAINTINGS.findIndex((p) => p.id === lastId);
@@ -563,6 +601,9 @@ function startGame(continuing = false) {
     showSubtitle(t('blob.greeting'), 10000);
     audio.chirp('giggle');
     museum?.blobPlay('giggle');
+    // New players get the full first-60-seconds orchestration; returning
+    // players (flag already true) only see it via Settings → Replay Guide.
+    if (runIntroGuide) guide?.start();
   }
   announce(t('app.subtitle'));
 }
@@ -591,6 +632,7 @@ function chooseStation(i, { fromContinue = false } = {}) {
   puzzleStage?.open(i);
   noteActivity();
   updateStageChrome();
+  guide?.notifyStation(i);
   announce(`${i + 1}. ${t(p.titleKey)}`);
 }
 
@@ -709,6 +751,7 @@ function backToTitle() {
   clearTimeout(finaleTimer);
   finaleTimer = null;
   closeAllModals();
+  guide?.cancel();
   void audio.setPaused(false);
   puzzleStage?.setPaused?.(false);
   started = false;
@@ -835,6 +878,7 @@ function handleViewComplete(p, { durationMs } = {}) {
   noteActivity();
   audio.complete();
   showSubtitle(t(p.successKey), 9000);
+  guide?.notifyViewComplete(p);
   const idx = PAINTINGS.findIndex((x) => x.id === p.id);
   museum?.playRestore(idx);
   museum?.mascotCelebrate({ withHat: p.id === 'p6' });
@@ -879,6 +923,7 @@ puzzleStage = createPuzzleStage({
     state = patchPuzzleState(state, paintingId, patch);
     persist();
     refreshObjectiveText();
+    guide?.notifyPatch(paintingId, patch, state);
   },
   onActivity: noteActivity,
   onWrongAttempt: (paintingId) => {
@@ -921,6 +966,67 @@ finaleOverlay = createFinaleOverlay({
   audio,
   onCollection: () => openCollection('certs'),
   onRoam: () => noteActivity(),
+});
+
+// --- Zero-text first-60-seconds guide (GDD §3.2) ---------------------------
+// Resolve the real DOM cues inside the mounted puzzle bench. The find view's
+// big guided blob is the scripted first target; sequence/tiles fall back to
+// their next interactive marker so a replay on another station still works.
+function resolveStageMarker(i, { next = false } = {}) {
+  const root = $('puzzle-stage-root');
+  if (!root || i < 0) return null;
+  const p = PAINTINGS[i];
+  if (p?.kind === 'find') {
+    const markers = [...root.querySelectorAll('.find-marker')];
+    const live = next ? markers.filter((m) => !m.classList.contains('caught')) : markers;
+    return live.find((m) => m.dataset.targetId?.endsWith('-big')) ?? live[0] ?? null;
+  }
+  if (p?.kind === 'sequence') {
+    const markers = [...root.querySelectorAll('.seq-marker')];
+    return (next
+      ? markers.find((m) => !m.classList.contains('lit'))
+      : markers.find((m) => m.classList.contains('is-next'))) ?? markers[0] ?? null;
+  }
+  return root.querySelector('.tile-piece') ?? root.querySelector('.tile-slot') ?? null;
+}
+
+const guideLayer = createGuideLayer($('app'));
+const guide = createGuideDirector({
+  overlay: createGuideOverlay(guideLayer),
+  t,
+  resolveGalleryTarget: () => dockButtons[0] ?? null,
+  resolveFirstTarget: (i) => resolveStageMarker(i, { next: false }),
+  resolveNextTarget: (i) => resolveStageMarker(i, { next: true }),
+  resolveCatchTarget: (_paintingId, targetId) =>
+    $('puzzle-stage-root')?.querySelector(`[data-target-id="${targetId}"]`) ?? null,
+  resolveProgressAnchor: () =>
+    $('puzzle-stage-root')?.querySelector('[data-role="dots"]') ?? $('objective-progress'),
+  say: (key, ms = 10000) => {
+    showSubtitle(t(key), ms);
+    announce(t(key));
+  },
+  announce: (text) => announce(text),
+  announceProgress: (p) => {
+    if (currentStation >= 0) {
+      refreshObjectiveText();
+      announce($('objective-progress').textContent || objectiveProgressText(p));
+    }
+  },
+  onGalleryCue: () => {
+    museum?.hintPulse?.(0);
+    museum?.blobPlay?.('point');
+  },
+  onStationCue: (i) => {
+    museum?.hintPulse?.(i);
+    museum?.blobPlay?.('point');
+  },
+  // Free guidance pulse (view.hintNext does not touch hintsUsed / stars).
+  onPulseNext: () => { puzzleStage?.hint?.({ level: 1 }); },
+  onFirstCatch: () => { haptic(20); },
+  onFinish: () => {
+    state = markIntroDone(state);
+    persist();
+  },
 });
 
 function routeKey(action, payload) {
@@ -1015,5 +1121,9 @@ globalThis.MemeMuseum = {
     rewardCurrent: () => rewardPanel?.current ?? null,
     state: () => state,
     locale: () => locale,
+    guideState: () => guide?.snapshot() ?? null,
+    guideStart: () => guide?.start(),
+    guideCancel: () => guide?.cancel(),
+    replayGuide,
   },
 };

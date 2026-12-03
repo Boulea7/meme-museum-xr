@@ -1,7 +1,7 @@
 # 素材与许可 / Asset Credits — 《抽象名画馆 · 黄团修复师》/ Meme Museum: Blob Restorer
 
 - 生成日期 / Generated: **2026-12-04**
-- 机器可读清单 / Machine-readable manifest: [`web/art/CREDITS.json`](web/art/CREDITS.json)（44 个素材文件，每条含 `path / title / author / source_url / license / modifications / size_bytes`）
+- 机器可读清单 / Machine-readable manifest: [`web/art/CREDITS.json`](web/art/CREDITS.json)（46 条记录：44 个原有素材文件 + 自托管宋体子集 woff2 与 OFL 文本，每条含 `path / title / author / source_url / license / modifications / size_bytes`）
 - 处理脚本与原始元数据 / Reproducible pipeline: [`tools/`](tools/)（`fetch_paintings.py`、`process_paintings.py`、`fetch_env_polyhaven.py`、`pack_glb.py`、`prepare_web_assets.py`、`build_credits.py`；元数据 `tools/paintings_metadata.json`、`tools/env_polyhaven_metadata.json`、`tools/delivery_manifest.json`）
 - 本地 CC0 素材库 / Local CC0 library: `/Users/ln/Developer/Personal/pico-asset-library`（各来源目录的 `LICENSE_NOTES.md` 与 `manifest.json` 记录了完整采集与校验过程）
 
@@ -97,8 +97,9 @@ Kenney 许可 / Kenney license: <https://kenney.nl/pages/license>
 | `web/art/env/`（12 JPG + 2 HDR） | 14 | 3.13 MB 贴图 + 2.91 MB HDR = 6.04 MB |
 | `web/art/models/`（4 GLB） | 4 | 5.55 MB |
 | `web/audio/`（14 OGG） | 14 | 0.85 MB |
+| `web/art/fonts/`（Noto Serif SC 子集 woff2 + OFL 文本） | 2 | 0.25 MB |
 | `web/art/CREDITS.json` | 1 | ~0.03 MB |
-| **`web/` 合计 / Total** | **45** | **20.18 MB（19.25 MiB）** |
+| **`web/` 合计 / Total** | **47** | **~20.4 MB（19.5 MiB）** |
 
 满足任务“web 资产总量约 25 MB 以内”的约束，并为后续 KTX2/ASTC 压缩纹理、字体子集与代码预留空间（GDD §16 首包预算 < 60 MB）。/ Within the ~25 MB web-asset target; headroom remains for KTX2/ASTC textures and font subsets.
 
@@ -107,3 +108,21 @@ Kenney 许可 / Kenney license: <https://kenney.nl/pages/license>
 - 画作原始下载位于 `mktemp -d /tmp/claude-takeover/paintings.XXXXXX` 新建的不可信目录；Poly Haven 原始下载位于 `/tmp/claude-takeover/env.XXXXXX`。所有处理脚本写在项目 `tools/`，用 `python3 -I`（隔离模式，仅标准库）或 macOS 自带 `sips` / `ffmpeg` 执行；未运行任何下载归档中的脚本或工程文件。/ Downloads stayed in fresh mktemp dirs under `/tmp/claude-takeover`; scripts live in the project and ran with `python3 -I`, `sips`, or `ffmpeg`; no archive contents were executed.
 - 所有输出通过尺寸/色彩配置校验（画作与彩色贴图均为 sRGB、长边达标）；4 个 GLB 通过 three.js r174 解析；14 个 OGG 与 2 个 HDR 通过 ffprobe/文件头校验；`CREDITS.json` 44 条记录的必填字段与路径存在性经脚本断言。/ Outputs were verified for dimensions, sRGB tagging, GLB parseability (three.js r174), audio/HDR headers, and credits completeness.
 - 许可核验证据：Commons `extmetadata.LicenseShortName` + 文件页 wikitext PD 模板 + PD 分类（`tools/paintings_metadata.json`）；Poly Haven/Kenney/OpenGameArt/Freesound 的许可与作者来自本地库 `manifest.json`、`LICENSE_NOTES.md` 及音频采集报告 `audio/_work/fs_build_report.json`、`oga_build_report.json`。/ License evidence is preserved in the tools metadata JSONs and the library manifests/reports.
+
+## 9. 自托管中文衬线字体 / Self-hosted Chinese serif font (Noto Serif SC subset)
+
+游戏标题、画站名与弹窗标题使用 `"Noto Serif SC", "Songti SC", Georgia, serif` 衬线栈（`web/style.css`）。此前中文衬线完全依赖系统回退（macOS Songti SC / 其他平台 Noto Serif 回退）；本里程碑起自托管 OFL 子集 woff2，保证所有平台标题字形一致且离线可用（不申请网络权限、运行时零外部字体请求）。/ Title, painting-name and modal headings use the serif stack; the Chinese serif was previously system-fallback only. A self-hosted OFL subset woff2 now ships so heading glyphs are identical offline on every platform, with zero runtime font requests.
+
+| 项 / Item | 内容 / Value |
+|---|---|
+| 字体 / Font | **Noto Serif SC**（思源宋体）可变字体子集，字重轴 wght 200–900 保留 / Variable-font subset, weight axis retained |
+| 上游来源 / Upstream | Google Fonts 官方仓库 `google/fonts` 的 `ofl/notoserifsc/NotoSerifSC[wght].ttf`：<https://github.com/google/fonts/tree/main/ofl/notoserifsc>（与 `tools/fonts/NotoSansSC-VF.ttf` 同一镜像来源约定） |
+| 源文件校验 / Source SHA-256 | `050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9`（25,125,512 字节，下载于 2026-12-04 至 `/tmp/claude-takeover/font-serif-20261204/` 新建空目录） |
+| 许可 / License | **SIL Open Font License 1.1**；许可证原文随附 [`web/art/fonts/NotoSerifSC-OFL.txt`](web/art/fonts/NotoSerifSC-OFL.txt)（上游 `ofl/notoserifsc/OFL.txt` 未修改副本，4,350 字节，SHA-256 `5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6`）。OFL 允许免费商用、嵌入与再分发；子集为修改衍生物，仍以 OFL 发布，不单独售卖字体、不使用保留字体名。 |
+| 产物 / Output | [`web/art/fonts/NotoSerifSC-subset.woff2`](web/art/fonts/NotoSerifSC-subset.woff2)：**253,328 字节（247.4 KiB）**，≤ 600 KB 目标；woff2/Brotli；1,049 个字形；保留 `fvar` wght 轴与 GSUB/GPOS 布局特性；去除 hinting。产物 SHA-256 `397b2f919793bce5e0769216b9f8709e86f09120ef05efdf217deefebf1cfdcf`。 |
+| 子集字符集 / Charset | 扫描 `web/*.mjs`、`web/puzzles/*.mjs`、`web/*.html`、`web/*.css` 全部实际文本（中英双语字符串表、DOM 模板、CSS 内容、注释外的可见文案）+ ASCII 可打印字符，共 **624 个唯一字符**（497 个汉字 + 中文标点/全角符号 + `★☆✓·—…～°×→≈≤§` 等符号 + 95 个 ASCII）。校验断言 `蒙/娜/丽/黄/团/修/复/引/导` 等关键汉字均在 cmap。 |
+| 子集化方法 / Subsetting | fontTools `pyftsubset` 同一引擎（`fontTools.subset.main`），参数 `--flavor=woff2 --layout-features=* --no-hinting --desubroutinize --name-IDs=* --name-legacy --name-languages=* --text=<扫描字符集>`；Brotli 压缩。可复现脚本：[`tools/subset_noto_serif.py`](tools/subset_noto_serif.py)（扫描字符集、子集化、体积 ≤600KB 与轴/关键字形校验一体）。 |
+| 复现命令 / Reproduce | `python3 -m venv /tmp/claude-takeover/venv-fonts && /tmp/claude-takeover/venv-fonts/bin/pip install fonttools brotli`，然后 `/tmp/claude-takeover/venv-fonts/bin/python -I tools/subset_noto_serif.py --source <下载的 NotoSerifSC[wght].ttf>`（脚本默认输出到 `web/art/fonts/NotoSerifSC-subset.woff2`）。 |
+| 运行时引用 / Runtime | `web/style.css` 顶部 `@font-face { font-family: "Noto Serif SC"; src: url("./art/fonts/NotoSerifSC-subset.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }`；既有声明 `font-family: "Noto Serif SC", "Songti SC", Georgia, "Times New Roman", serif` 不变，字体未覆盖的字形自动回退系统宋体/衬线。Android WebView 经 WebViewAssetLoader 离线加载 `web/`，字体随包可用。 |
+
+说明 / Notes: 子集只保留本项目当前文案用到的字符；后续新增中文文案后重跑 `tools/subset_noto_serif.py` 即可把新字符纳入（脚本每次从源码重新扫描）。`tools/fonts/NotoSansSC-VF.ttf`（Noto Sans SC 全量可变字体，17.8 MB）仍仅用于 `tools/make_poster.py` 商店物料渲染，不进入 `web/` 运行时包；本次新增的 Serif 源字体按下载安全规则保留在 `/tmp/claude-takeover/` 临时目录，未提交仓库，仓库只提交 247 KiB 子集与 OFL 文本。

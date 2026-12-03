@@ -2,8 +2,8 @@
   "project": "Meme Museum: Blob Restorer / 抽象名画馆 · 黄团修复师",
   "generated_date": "2026-12-04",
   "credits_note": "Code is released under MIT. The six paintings are public-domain scans verified on Wikimedia Commons file pages (PD / PD-Art; all artists died more than 100 years ago). All environment textures, HDRIs, 3D models and audio are CC0 1.0 or public-domain dedications from Poly Haven, Kenney, OpenGameArt and Freesound (CC0-filtered harvest). CC0 does not require attribution; credits are recorded voluntarily.",
-  "entry_count": 44,
-  "total_asset_bytes": 20176025,
+  "entry_count": 46,
+  "total_asset_bytes": 20433703,
   "entries": [
     {
       "author": "Leonardo da Vinci",
@@ -544,6 +544,30 @@
       "modifications": "Transcoded bell-ding-4.wav to Ogg Vorbis (native ffmpeg encoder, quality 4) with ffmpeg and renamed; no content edits; CC0 on OpenGameArt (Bell Ding Schimes).",
       "category": "audio",
       "size_bytes": 50294
+    },
+    {
+      "path": "web/art/fonts/NotoSerifSC-subset.woff2",
+      "title": "Noto Serif SC subset (woff2, variable weight 200-900)",
+      "title_zh": "Noto Serif SC / 思源宋体 网页子集",
+      "author": "Google Inc. / Adobe (Noto Serif SC; upstream ofl/notoserifsc)",
+      "source_url": "https://github.com/google/fonts/tree/main/ofl/notoserifsc",
+      "license": "SIL Open Font License 1.1",
+      "license_url": "https://openfontlicense.org/open-font-license-official-text/",
+      "category": "font",
+      "size_bytes": 253328,
+      "modifications": "Subset from the upstream variable NotoSerifSC[wght].ttf (SHA-256 050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9, 25,125,512 bytes) with tools/subset_noto_serif.py (fontTools pyftsubset engine, Brotli woff2): only the 624 characters scanned from web/*.mjs, web/puzzles/*.mjs, web/*.html and web/*.css (both locales plus ASCII) are retained; hinting removed; the wght variation axis and layout features are kept. Glyph outlines are unmodified; the derivative is a subset only and is distributed under the same OFL 1.1 (license text shipped as web/art/fonts/NotoSerifSC-OFL.txt)."
+    },
+    {
+      "path": "web/art/fonts/NotoSerifSC-OFL.txt",
+      "title": "Noto Serif SC SIL Open Font License 1.1 text",
+      "title_zh": "Noto Serif SC SIL OFL 1.1 许可证文本",
+      "author": "SIL International / Google Inc.",
+      "source_url": "https://github.com/google/fonts/blob/main/ofl/notoserifsc/OFL.txt",
+      "license": "SIL Open Font License 1.1",
+      "license_url": "https://openfontlicense.org/open-font-license-official-text/",
+      "category": "font-license",
+      "size_bytes": 4350,
+      "modifications": "Unmodified OFL.txt copied from the upstream ofl/notoserifsc directory."
     }
   ]
 }

@@ -1,0 +1,185 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { installMiniDom } from './helpers/mini-dom.mjs';
+import { createGuideLayer, createGuideOverlay, createGuideDirector } from '../web/guide.mjs';
+import { createInitialState } from '../web/state.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const appHtml = '<div id="app"></div>';
+const env = installMiniDom({ html: appHtml, reducedMotion: true });
+const { doc } = env;
+const appRoot = doc.getElementById('app');
+
+// Manual timer queue so the director's scripted beats are deterministic.
+function fakeTimers() {
+  let nextId = 1;
+  const queue = [];
+  return {
+    setTimeout(fn) { const id = nextId += 1; queue.push({ id, fn }); return id; },
+    clearTimeout(id) {
+      const i = queue.findIndex((t) => t.id === id);
+      if (i >= 0) queue.splice(i, 1);
+    },
+    runNext() { const t = queue.shift(); if (t) t.fn(); },
+    get pending() { return queue.length; },
+  };
+}
+
+function setupDirector() {
+  const layer = createGuideLayer(appRoot, doc);
+  const overlay = createGuideOverlay(layer);
+  const galleryEl = doc.createElement('button');
+  galleryEl.dataset.station = '0';
+  const firstEl = doc.createElement('button');
+  firstEl.dataset.targetId = 'p1-big';
+  const nextEl = doc.createElement('button');
+  nextEl.dataset.targetId = 'p1-m1';
+  const catchEl = doc.createElement('button');
+  catchEl.dataset.targetId = 'p1-big';
+  const anchorEl = doc.createElement('div');
+
+  const calls = { say: [], announce: [], galleryCue: 0, stationCue: [], pulseNext: 0, firstCatch: [], finish: 0 };
+  const timers = fakeTimers();
+  const director = createGuideDirector({
+    overlay,
+    timers,
+    resolveGalleryTarget: () => galleryEl,
+    resolveFirstTarget: () => firstEl,
+    resolveNextTarget: () => nextEl,
+    resolveCatchTarget: () => catchEl,
+    resolveProgressAnchor: () => anchorEl,
+    say: (key, ms) => calls.say.push([key, ms]),
+    announce: (text) => calls.announce.push(text),
+    announceProgress: (p, done) => calls.firstCatch.push({ id: p.id, done }),
+    onGalleryCue: () => { calls.galleryCue += 1; },
+    onStationCue: (i) => calls.stationCue.push(i),
+    onPulseNext: () => { calls.pulseNext += 1; },
+    onFirstCatch: (p, done) => calls.firstCatch.push({ id: p.id, done, hook: true }),
+    onFinish: () => { calls.finish += 1; },
+  });
+  return { director, overlay, timers, calls, layer, galleryEl, firstEl, nextEl, catchEl, anchorEl };
+}
+
+function p1State(found) {
+  const s = createInitialState({ language: 'zh-CN' });
+  s.paintings.p1.puzzleState = { kind: 'find', found };
+  return s;
+}
+
+test('guide runs the full gallery → station → first catch → second line → outro script', () => {
+  const h = setupDirector();
+  const { director, timers, calls, layer, galleryEl, firstEl, nextEl } = h;
+
+  const snap0 = director.start();
+  assert.equal(snap0.active, true);
+  assert.equal(snap0.phase, 'gallery');
+  assert.equal(layer.classList.contains('active'), true);
+  assert.equal(layer.hidden, false);
+  assert.equal(galleryEl.classList.contains('guide-gallery-target'), true);
+  assert.ok(calls.galleryCue >= 1);
+  // The gallery nudge timer is queued but not yet fired.
+  assert.ok(timers.pending >= 1);
+
+  // Player follows the cue and picks station 1.
+  assert.equal(director.notifyStation(0), true);
+  assert.equal(director.phase, 'station');
+  // Choosing a station outside the gallery phase is ignored.
+  assert.equal(director.notifyStation(0), false);
+  timers.runNext(); // 620ms station cue
+  assert.equal(firstEl.classList.contains('guide-focus-target'), true);
+  assert.deepEqual(calls.stationCue, [0]);
+  assert.equal(calls.say[0][0], 'p1.blobLine1');
+  assert.ok(calls.say[0][1] >= 10000);
+
+  // First successful confirm (the big blob) → pinch feedback beat.
+  director.notifyPatch('p1', { found: ['p1-big'] }, p1State(['p1-big']));
+  assert.equal(director.phase, 'firstCatch');
+  assert.ok(calls.firstCatch.some((c) => c.hook && c.done === 1));
+  assert.equal(h.anchorEl.classList.contains('guide-progress-pop'), true);
+  assert.equal(layer.querySelector('[data-guide="cheer"]').classList.contains('play'), true);
+
+  timers.runNext(); // 950ms → next-target pulse
+  assert.equal(director.phase, 'secondPulse');
+  assert.equal(calls.pulseNext, 1);
+  assert.equal(nextEl.classList.contains('guide-focus-target'), true);
+
+  // Second collection → GDD line 2.
+  director.notifyPatch('p1', { found: ['p1-big', 'p1-m1'] }, p1State(['p1-big', 'p1-m1']));
+  assert.equal(calls.say.some(([k]) => k === 'p1.blobLine2'), true);
+
+  timers.runNext(); // release focus
+  assert.equal(nextEl.classList.contains('guide-focus-target'), false);
+
+  // Puzzle fully solved → outro → completion persists the flag once.
+  director.notifyViewComplete();
+  assert.equal(director.phase, 'outro');
+  timers.runNext(); // 2100ms → complete
+  assert.equal(director.active, false);
+  assert.equal(director.phase, 'done');
+  assert.equal(calls.finish, 1);
+  assert.equal(layer.classList.contains('active'), false);
+  assert.equal(layer.hidden, true);
+
+  // A late patch after completion must not resurrect the director.
+  director.notifyPatch('p1', { found: ['p1-big', 'p1-m1', 'p1-m2'] }, p1State(['p1-big', 'p1-m1', 'p1-m2']));
+  assert.equal(calls.finish, 1);
+  director.cancel();
+});
+
+test('guide ignores progress patches before any station cue and tolerates unknown paintings', () => {
+  const h = setupDirector();
+  const { director } = h;
+  director.start();
+  // Gallery phase: patches are not accepted as catch beats.
+  director.notifyPatch('p1', { found: ['p1-big'] }, p1State(['p1-big']));
+  assert.equal(director.phase, 'gallery');
+  // Unknown painting id is a no-op.
+  director.notifyStation(0);
+  h.timers.runNext();
+  director.notifyPatch('nope', {}, createInitialState());
+  assert.equal(director.phase, 'station');
+  director.cancel();
+});
+
+test('pause suspends script timers and resume re-renders the current phase', () => {
+  const h = setupDirector();
+  const { director, timers, layer, galleryEl } = h;
+  director.start();
+  assert.ok(timers.pending >= 1);
+  director.setPaused(true);
+  assert.equal(director.paused, true);
+  assert.equal(timers.pending, 0);
+  assert.equal(layer.classList.contains('paused'), true);
+  director.setPaused(false);
+  assert.equal(director.paused, false);
+  assert.equal(layer.classList.contains('paused'), false);
+  // Resume re-enters the gallery cue and re-marks the target.
+  assert.equal(galleryEl.classList.contains('guide-gallery-target'), true);
+  assert.ok(timers.pending >= 1);
+  director.cancel();
+  assert.equal(layer.classList.contains('active'), false);
+});
+
+test('cancel tears down cues without calling onFinish', () => {
+  const h = setupDirector();
+  const { director, calls, layer } = h;
+  director.start();
+  director.cancel();
+  assert.equal(director.active, false);
+  assert.equal(calls.finish, 0);
+  assert.equal(layer.classList.contains('active'), false);
+});
+
+test('shipped index.html wires the replay-guide settings button with a 60px hit target', () => {
+  const html = readFileSync(path.join(here, '..', 'web', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="btn-replay-guide"'));
+  assert.ok(html.includes('data-i18n="settings.replayGuide"'));
+  const css = readFileSync(path.join(here, '..', 'web', 'style.css'), 'utf8');
+  const rule = css.slice(css.indexOf('.guide-replay-btn {'), css.indexOf('}', css.indexOf('.guide-replay-btn {')));
+  assert.match(rule, /min-height:\s*60px/);
+  // The self-hosted serif @font-face points at the committed subset.
+  assert.match(css, /@font-face[\s\S]*?NotoSerifSC-subset\.woff2/);
+});

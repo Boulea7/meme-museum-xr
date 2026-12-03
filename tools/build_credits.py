@@ -90,6 +90,44 @@ for e in delivery["entries"]:
         "size_bytes": e["size_bytes"],
     })
 
+# ---- self-hosted Noto Serif SC subset (OFL 1.1) ---------------------------
+font_woff_rel = "web/art/fonts/NotoSerifSC-subset.woff2"
+font_license_rel = "web/art/fonts/NotoSerifSC-OFL.txt"
+entries.append({
+    "path": font_woff_rel,
+    "title": "Noto Serif SC subset (woff2, variable weight 200-900)",
+    "title_zh": "Noto Serif SC / 思源宋体 网页子集",
+    "author": "Google Inc. / Adobe (Noto Serif SC; upstream ofl/notoserifsc)",
+    "source_url": "https://github.com/google/fonts/tree/main/ofl/notoserifsc",
+    "license": "SIL Open Font License 1.1",
+    "license_url": "https://openfontlicense.org/open-font-license-official-text/",
+    "category": "font",
+    "size_bytes": stat(font_woff_rel),
+    "modifications": (
+        "Subset from the upstream variable NotoSerifSC[wght].ttf (SHA-256 "
+        "050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9, "
+        "25,125,512 bytes) with tools/subset_noto_serif.py (fontTools pyftsubset "
+        "engine, Brotli woff2): only the 624 characters scanned from web/*.mjs, "
+        "web/puzzles/*.mjs, web/*.html and web/*.css (both locales plus ASCII) "
+        "are retained; hinting removed; the wght variation axis and layout "
+        "features are kept. Glyph outlines are unmodified; the derivative is a "
+        "subset only and is distributed under the same OFL 1.1 (license text "
+        "shipped as web/art/fonts/NotoSerifSC-OFL.txt)."
+    ),
+})
+entries.append({
+    "path": font_license_rel,
+    "title": "Noto Serif SC SIL Open Font License 1.1 text",
+    "title_zh": "Noto Serif SC SIL OFL 1.1 许可证文本",
+    "author": "SIL International / Google Inc.",
+    "source_url": "https://github.com/google/fonts/blob/main/ofl/notoserifsc/OFL.txt",
+    "license": "SIL Open Font License 1.1",
+    "license_url": "https://openfontlicense.org/open-font-license-official-text/",
+    "category": "font-license",
+    "size_bytes": stat(font_license_rel),
+    "modifications": "Unmodified OFL.txt copied from the upstream ofl/notoserifsc directory.",
+})
+
 credits = {
     "project": "Meme Museum: Blob Restorer / 抽象名画馆 · 黄团修复师",
     "generated_date": "2026-12-04",
