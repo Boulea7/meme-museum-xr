@@ -138,14 +138,24 @@ python3 tools/rename_package.py io.github.<you>.<app> --dry-run
 python3 tools/rename_package.py io.github.<you>.<app>
 
 # 图标：把自己的 1024x1024 透明 Logo 放到 store/source/icon-source-1024.png，然后
-python3 tools/make_icon.py            # 产出 store/icon-1024.jpg + app/src/main/res 下 R1001 三层 PNG/SDF
-python3 tools/make_icon.py --check    # 只校验已生成资产
+.venv/bin/python tools/make_icon.py --accent '#2E7D7B'  # 产出 store/icon-1024.jpg + R1001 三层 PNG/SDF
+.venv/bin/python tools/make_icon.py --check              # 校验资产 + 前标边距，打印实测 px/%
+# 构图规则（2026-12-04 起，移植 vibelab-starter 3c212da）：
+#   layer_0 = 不变的 R1001 内切圆背景；layer_1 = 单个品牌强调色玻璃卡
+#   （盒 (224,316)-(800,708)，576x392；旧圆环+白 plate 已删除）；layer_2 = 前标。
+#   前标按 alpha>=128 包围盒自动缩到 <= 卡宽/卡高的 70% 并居中，四边留白 >=12%
+#   （本作黄团实测紧轴 15.1%：左 25.0% / 右 24.8% / 上 15.1% / 下 15.1%，96px 清晰）。
+# --check 阈值：任一边 padding <8%（含贴边/溢出）= FAIL 退出 1；8%-12% = WARN 退出 0；>=12% = PASS。
+# 改完图标必须跑 make_icon.py --check 看到 check: OK / -> PASS。
 
 # 海报/详情/方海报（可用真机截图；内置 OFL Noto Sans SC）
+# 截图在玻璃框内按 contain 完整缩放（模糊同图铺底），绝不裁切 UI 边缘
 python3 tools/make_poster.py --screenshot store/source/你的截图.png \
   --title "你的作品名" --title-en "Your App Name" \
   --caption "中文一句话" --caption-en "English tagline"
-# 产物：store/poster-2560x1440.jpg、store/detail-1.jpg、store/square-poster-1024.jpg
+# 产物：store/poster-2560x1440.jpg、store/detail-1.jpg（带 caption 框）、store/square-poster-1024.jpg
+# 注意：本仓 store/detail-1..7.jpg 是 CDP 原始 2560x1440 玩法截图经 convert 步骤转 JPEG，
+# 跑 make_poster 后需用捕获转换流程重写 detail-1..7，不要把带 caption 的 detail-1 留在提交集。
 ```
 
 `make_icon.py`/`make_poster.py` 依赖 Pillow。在 Homebrew/uv 等 PEP 668

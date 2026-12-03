@@ -8,10 +8,13 @@ the bundled SIL-OFL Noto Sans SC font (no network, no Node):
   store/detail-1.jpg                required detail image, exact 2560x1440 JPG <= 5 MiB
   store/square-poster-1024.jpg      Space Program square poster, 1024x1024 JPG <= 5 MiB
 
-Pass a real headset screenshot with --screenshot (any size; it is cover-fitted into
-the glass frame). Without --screenshot the script renders a clean mock of the Hello
-Space two-window UI so the committed template ships spec-valid placeholder material;
-replace it with a real capture before your own submission.
+Pass a real headset screenshot with --screenshot (any size). The screenshot is
+contain-fitted (scaled to fit WHOLE inside the glass frame, never cropped at the
+UI edges); the leftover frame area is filled with a blurred cover copy of the
+same shot so the frame stays full-bleed. Without --screenshot the script renders
+a clean mock of the Hello Space two-window UI so the committed template ships
+spec-valid placeholder material; replace it with a real capture before your own
+submission.
 
 Requirements: Pillow. Install into a virtualenv (recommended on Homebrew/uv
 Python, which is PEP 668 externally managed):
@@ -247,6 +250,19 @@ def cover_fit(image: Image.Image, box_w: int, box_h: int) -> Image.Image:
     return resized.crop((left, top, left + box_w, top + box_h))
 
 
+def contain_fit(image: Image.Image, box_w: int, box_h: int) -> Image.Image:
+    """Scale image uniformly so the WHOLE image fits inside the box.
+
+    Unlike :func:`cover_fit` this never crops UI edges: the returned image is
+    ``<= box_w`` wide and ``<= box_h`` tall (one dimension matches exactly).
+    """
+    src_w, src_h = image.size
+    scale = min(box_w / src_w, box_h / src_h)
+    new_w = max(1, round(src_w * scale))
+    new_h = max(1, round(src_h * scale))
+    return image.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
+
 def rounded_frame(
     canvas: Image.Image,
     content: Image.Image,
@@ -263,10 +279,20 @@ def rounded_frame(
         sd.rounded_rectangle((x0, y0 + 26, x1, y1 + 26), radius=radius, fill=(31, 36, 48, 90))
         shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(34))
         canvas.alpha_composite(shadow_layer)
+    content_rgba = content.convert("RGBA")
+    frame = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    # Full-frame blurred cover backdrop fills the letterbox bands left by the
+    # contain fit with a soft extension of the same screenshot.
+    backdrop = cover_fit(content_rgba, w, h).filter(ImageFilter.GaussianBlur(22))
+    frame.alpha_composite(backdrop, (0, 0))
+    # The sharp screenshot is scaled to fit entirely — no UI edge is cropped.
+    fitted = contain_fit(content_rgba, w, h)
+    fw, fh = fitted.size
+    frame.alpha_composite(fitted, ((w - fw) // 2, (h - fh) // 2))
+
     mask = Image.new("L", (w, h), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, w, h), radius=radius, fill=255)
-    fitted = cover_fit(content.convert("RGBA"), w, h)
-    canvas.paste(fitted, (x0, y0), mask)
+    canvas.paste(frame, (x0, y0), mask)
     if border:
         bd = ImageDraw.Draw(canvas)
         bd.rounded_rectangle(box, radius=radius, outline=(255, 255, 255, 230), width=4)
