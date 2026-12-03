@@ -123,7 +123,11 @@ Android 侧另有 **24 个 Kotlin JVM 单测**（无 Robolectric）：
 100 ms 震动上限与故障兜底）、`bridge/HapticCuePolicyTest`（脉冲时长钳制）、
 `web/HostDownloadPolicyTest`（data-URL 解析、文件名消毒）与
 `platform/ManifestPermissionTest`（断言 `VIBRATE` 已声明且无 `INTERNET`）。
-Vibe Lab 自检器自带 **44 个 Python unittest**（`python3 -I -m unittest discover -s tools`）。
+Vibe Lab 自检器 `tools/test_vibelab_check.py` 自带 **44 个 Python unittest**；
+`tools/test_make_icon.py` 另有 **22 个图标几何与 CLI 用例（依赖 Pillow）**。
+`python3 -I -m unittest discover -s tools` 在装有 Pillow 的环境（CI 与
+`store/README.md` 记载的 Pillow venv）共收集并运行 **66 个测试、全部通过**；
+系统 Python 未装 Pillow 时 22 个图标用例自动跳过，44 个检查器用例仍全部通过。
 
 ## Android 宿主与 Vibe Lab 构建
 
@@ -261,7 +265,8 @@ app/                # Android Spatial 宿主（Kotlin + Compose）
 vibelab.yaml        # Vibe Lab / pico-release-cli 清单（app/version/build/spatial）
 PRIVACY.md          # 中英双语隐私政策（离线 / 无 INTERNET / 仅 VIBRATE）
 tools/              # 素材采集 / 处理 / 台账脚本；vibelab_check.py v1.2.0 + vibelab_rules.json
-                    # + test_vibelab_check.py（44 个 Python 自测）；rename_package.py / make_*
+                    # + test_vibelab_check.py（44 个自测）+ test_make_icon.py（22 个，需 Pillow），
+                    # discover 合计 66 个；rename_package.py / make_*
 store/              # Vibe Lab 物料：原创图标 / 海报 / 方形图 + 7 张真实玩法详情截图
 docs/               # GDD.md（设计基线）、TECH_NOTES.md、VIBELAB_RULES.md、media/（QA 截图）
 ```
@@ -277,8 +282,9 @@ docs/               # GDD.md（设计基线）、TECH_NOTES.md、VIBELAB_RULES.m
 - **环境贴图、HDRI、GLB 模型、音频**为 CC0 / 公有领域 dedications（Poly Haven、Kenney、
   OpenGameArt、Freesound）。
 - **黄团角色为项目原创**，未使用第三方角色素材。
-- 完整素材台账（44 个文件，含 path / title / author / source_url / license /
-  modifications / size_bytes）：[`web/art/CREDITS.json`](web/art/CREDITS.json)；
+- 完整素材台账 [`web/art/CREDITS.json`](web/art/CREDITS.json)（实测 46 条记录：
+  44 个原有素材文件 + 自托管宋体子集 woff2 与 OFL 文本；每条含 path / title /
+  author / source_url / license / modifications / size_bytes）；
   人类可读的中英对照清单：[`ASSET_CREDITS.md`](ASSET_CREDITS.md)。
 - 素材处理管线可复现：`tools/fetch_paintings.py`、`tools/process_paintings.py`
   （缩放 / sRGB 重编码 / 黑边裁剪）、`tools/build_credits.py`。
@@ -338,7 +344,10 @@ open <http://127.0.0.1:8080/> (or `npm run serve`). Tests: `npm test` — 109
 locale), save schema, download protocol, guide geometry, counter language refresh
 and the 60 px hit-area / text-scale CSS contract, plus 24 Kotlin JVM tests for
 the bridge policy, haptic cue mapping, download parsing and the manifest
-permission assertion, and 44 Python unittest cases for the Vibe Lab checker.
+permission assertion, 44 Python unittest cases for the Vibe Lab checker and 22
+Pillow-based icon-pipeline cases (66 Python cases in total under
+`python3 -I -m unittest discover -s tools` with Pillow; the 22 icon cases skip
+without Pillow).
 Code is MIT ([LICENSE](LICENSE)); three.js is MIT
 under `web/vendor/` (both `three.module.min.js` and `three.core.min.js` are
 required); paintings are Public Domain / PD-Art scans and environment/audio assets

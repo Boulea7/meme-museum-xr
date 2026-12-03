@@ -67,7 +67,7 @@ python3 -I tools/vibelab_check.py <gradle-root> --apk <apk> --json
   CI 中应把 FAIL 作为阻断；WARN（占位符、网页/CLI 长度口径差异、参赛前缀等）
   要逐条人工确认。
 - 修改检查器后运行自测：`python3 -I tools/test_vibelab_check.py`
-  （39 个 unittest，夹具在临时目录生成，含 APK 自动探测与合成 ELF 对齐用例；也可
+  （本仓 `tools/test_vibelab_check.py` 实测 44 个 unittest，夹具在临时目录生成，含 APK 自动探测与合成 ELF 对齐用例；也可
   `python3 -I -m unittest discover -s tools -p 'test_*.py'`）。
 
 推荐循环：**构建 → 带 `--apk` 跑检查 → 按 FAIL 修复 → 重新构建 → 复跑直到

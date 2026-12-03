@@ -516,7 +516,7 @@ AI 工具使用规模或模型品牌不单独决定得分；高级空间能力�
 
 ### 9.1 本仓校验器的实际运行方式
 
-上述检查层级由同仓 `tools/vibelab_check.py`（纯标准库，规则数据 `tools/vibelab_rules.json`，自测 `tools/test_vibelab_check.py`，共 39 个 unittest）实现：
+上述检查层级由同仓 `tools/vibelab_check.py`（纯标准库，规则数据 `tools/vibelab_rules.json`，自测 `tools/test_vibelab_check.py`，共 44 个 unittest）实现：
 
 ```sh
 python3 -I tools/vibelab_check.py [gradle-root] [--apk <apk>] [--json]

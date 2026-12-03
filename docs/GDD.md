@@ -652,7 +652,7 @@ BOOT（加载/资源校验）
 ### 12.1 总体
 
 - 音频引擎：Web Audio API；主总线 `master` → `sfxBus` / `ambienceBus` / `musicBus`；所有音量可在设置独立调节（0–100），默认主音量 0.8、音效 0.9、环境 0.5、音乐 0.4。
-- 黄团嗓音全部实时合成（第 8.5 节）；UI/谜题音效以合成 + CC0 采样混合；环境与音乐使用 CC0 素材（Kenney、OpenGameArt、Freesound 中明确 CC0 的条目、Pixabay 免费许可需逐条记录），许可清单随 `docs/ASSETS.md` 维护。
+- 黄团嗓音全部实时合成（第 8.5 节）；UI/谜题音效以合成 + CC0 采样混合；环境与音乐使用 CC0 素材（Kenney、OpenGameArt、Freesound 中明确 CC0 的条目、Pixabay 免费许可需逐条记录），许可清单随根目录 `ASSET_CREDITS.md`（机器可读台账 `web/art/CREDITS.json`）维护。
 - 音频在首次用户手势（点击开始）后初始化 `AudioContext`，符合浏览器自动播放策略；XR 会话结束/暂停时挂起上下文。
 
 ### 12.2 音频事件表
@@ -998,7 +998,7 @@ interface CertificateRecord {
 ## 18. 验收清单（Acceptance Checklist）
 
 ### 18.1 内容与流程
-- [ ] 目录 `/Users/ln/Developer/Personal/meme-museum-xr/docs/GDD.md` 存在且与本文件一致；工程仓库初始化（MIT LICENSE、README、`docs/ASSETS.md`）。
+- [ ] 目录 `/Users/ln/Developer/Personal/meme-museum-xr/docs/GDD.md` 存在且与本文件一致；工程仓库初始化（MIT LICENSE、README、`ASSET_CREDITS.md` 素材台账）。
 - [ ] 标题 → 画廊 → 站点 → 谜题 → 修复演出 → 证书 → 档案面板 → 下一站流程完整可走通；6 幅画全部可修复。
 - [ ] 首 60 秒脚本节拍全部实现：新存档无任何文字教程情况下，QA 新人（未看过设计）能在 60s 内完成 2 次收集。
 - [ ] 6 幅画的恶作剧、谜题类型、目标数、提示文案、成功台词、复活演出与第 4 节逐条一致。
@@ -1039,7 +1039,7 @@ interface CertificateRecord {
 
 ### 18.7 合规
 - [ ] 6 幅画素材均有 PD 许可依据并记录来源 URL 与许可标签；《呐喊》按第 4.3/19 节完成发行地区法律复核。
-- [ ] 所有 CC0/ OFL 资产（PBR、模型、音频、字体）许可登记在 `docs/ASSETS.md`；代码含 MIT LICENSE 与第三方声明。
+- [ ] 所有 CC0/ OFL 资产（PBR、模型、音频、字体）许可登记在 `ASSET_CREDITS.md` 与 `web/art/CREDITS.json`；代码含 MIT LICENSE 与第三方声明。
 - [ ] 无任何凭据/私有信息进入仓库；无未授权外部网络请求（或仅必要的无追踪资源加载）。
 
 ---
