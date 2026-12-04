@@ -6,6 +6,14 @@
 //   four settings volumes. Context is created lazily on the first user gesture.
 import { AUDIO } from './config.mjs';
 
+// Clamp a stereo pan value to the Web Audio [-1, 1] range; non-finite input
+// (undefined / NaN) becomes centre.
+export function clampPan(pan) {
+  const n = Number(pan);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(-1, Math.min(1, n));
+}
+
 export const SAMPLE_FILES = {
   tick: './audio/ui-tick.ogg',
   confirm: './audio/ui-confirm.ogg',
@@ -52,7 +60,7 @@ export const CHIRP_PRESETS = {
 // Schedule a chirp preset onto an AudioContext-like graph. Pure with respect
 // to the graph: it only calls ctx.create* and starts/stops oscillators.
 // Returns the number of oscillator voices scheduled.
-export function scheduleChirp(ctx, out, name, { when = 0, volume = 1 } = {}) {
+export function scheduleChirp(ctx, out, name, { when = 0, volume = 1, onVoiceEnd = null } = {}) {
   const preset = CHIRP_PRESETS[name];
   if (!preset || !ctx || !out) return 0;
   const t0 = ctx.currentTime + when;
@@ -100,6 +108,7 @@ export function scheduleChirp(ctx, out, name, { when = 0, volume = 1 } = {}) {
     osc.onended = () => {
       try { env.disconnect(); } catch { /* noop */ }
       try { filter?.disconnect?.(); } catch { /* noop */ }
+      try { onVoiceEnd?.(); } catch { /* noop */ }
     };
     voices += 1;
   }
@@ -238,7 +247,31 @@ export class MemeAudio {
     this.ambienceSource = src;
   }
 
-  playSample(name, { bus = 'sfx', volume = 1, rate = 1 } = {}) {
+  // Route a one-shot voice into a StereoPanner before its bus. A nonzero,
+  // finite pan creates the panner (clamped to [-1, 1]) only when the context
+  // implements createStereoPanner; pan 0 / missing support returns the bus
+  // node itself so the graph and node counts stay identical to the unpanned
+  // path. Callers disconnect the returned panner when the voice ends (never
+  // the bus itself).
+  pannedOut(bus = 'sfx', pan = 0) {
+    const ctx = this.ctx;
+    const busNode = this.buses[bus] ?? this.master;
+    const p = clampPan(pan);
+    if (p !== 0 && ctx && typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = p;
+      panner.connect(busNode);
+      return panner;
+    }
+    return busNode;
+  }
+
+  // True when `routed` is a freshly created panner rather than the bus node.
+  _isPanner(routed, bus) {
+    return routed !== (this.buses[bus] ?? this.master);
+  }
+
+  playSample(name, { bus = 'sfx', volume = 1, rate = 1, pan = 0 } = {}) {
     const ctx = this.ctx;
     if (!ctx || this.interrupted || ctx.state !== 'running') return;
     const buffer = this.buffers.get(name);
@@ -249,18 +282,37 @@ export class MemeAudio {
     const g = ctx.createGain();
     g.gain.value = volume;
     src.connect(g);
-    g.connect(this.buses[bus] ?? this.master);
+    const routed = this.pannedOut(bus, pan);
+    g.connect(routed);
     src.start();
-    src.onended = () => { try { g.disconnect(); } catch { /* noop */ } };
+    src.onended = () => {
+      try { g.disconnect(); } catch { /* noop */ }
+      if (this._isPanner(routed, bus)) { try { routed.disconnect(); } catch { /* noop */ } }
+    };
   }
 
-  chirp(name, opts) {
+  chirp(name, opts = {}) {
     if (!this.ctx || this.interrupted || this.ctx.state !== 'running') return 0;
-    return scheduleChirp(this.ctx, this.buses.sfx, name, opts);
+    if (!CHIRP_PRESETS[name]) return 0;
+    const pan = opts.pan ?? 0;
+    const routed = this.pannedOut('sfx', pan);
+    const panner = this._isPanner(routed, 'sfx') ? routed : null;
+    // The preset may schedule several staggered voices; disconnect the shared
+    // panner only after the last main voice's onended.
+    let remaining = 0;
+    const voices = scheduleChirp(this.ctx, routed, name, {
+      ...opts,
+      onVoiceEnd: panner ? () => {
+        remaining -= 1;
+        if (remaining <= 0) { try { panner.disconnect(); } catch { /* noop */ } }
+      } : null,
+    });
+    remaining = voices;
+    return voices;
   }
 
   // Generic short synth blip (UI hover / confirm).
-  blip({ from = 1200, to = from, dur = 0.03, gain = 0.03, type = 'sine', delay = 0 } = {}) {
+  blip({ from = 1200, to = from, dur = 0.03, gain = 0.03, type = 'sine', delay = 0, pan = 0 } = {}) {
     const ctx = this.ctx;
     if (!ctx || this.interrupted || ctx.state !== 'running') return;
     const t0 = ctx.currentTime + delay;
@@ -273,15 +325,21 @@ export class MemeAudio {
     env.gain.exponentialRampToValueAtTime(gain, t0 + 0.008);
     env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.02);
     osc.connect(env);
-    env.connect(this.buses.sfx);
+    const routed = this.pannedOut('sfx', pan);
+    env.connect(routed);
     osc.start(t0);
     osc.stop(t0 + dur + 0.04);
-    osc.onended = () => { try { env.disconnect(); } catch { /* noop */ } };
+    osc.onended = () => {
+      try { env.disconnect(); } catch { /* noop */ }
+      if (this._isPanner(routed, 'sfx')) { try { routed.disconnect(); } catch { /* noop */ } }
+    };
   }
 
-  // A soft upward teleport sweep (GDD §12.2).
-  teleport() {
-    this.blip({ from: 300, to: 900, dur: 0.25, gain: 0.05, type: 'sine' });
+  // A soft upward teleport sweep (GDD §12.2). `pan` places the station cue
+  // left/right according to its angle from the centre camera (catalog
+  // stationPanForCenter); 0 keeps the default centre routing.
+  teleport({ pan = 0 } = {}) {
+    this.blip({ from: 300, to: 900, dur: 0.25, gain: 0.05, type: 'sine', pan });
   }
 
   uiHover() { this.blip({ from: 1200, dur: 0.03, gain: 0.025 }); }

@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path';
 import {
   PAINTINGS, STATION_COUNT, PAINTING_BY_ID, stationAngleRad,
   stationPosition, stationViewPose, objectiveKey,
+  stationPanForCenter, stationPanRelative,
 } from '../web/catalog.mjs';
 import { SAMPLE_FILES, CHIRP_PRESETS } from '../web/audio.mjs';
 
@@ -69,6 +70,37 @@ test('station geometry places frames on the wall ring and viewpoints 2.4/2.6m ou
   assert.equal(byAngle[60], 'p3');
   assert.equal(byAngle[120], 'p4');
   assert.equal(byAngle[-90] === undefined, true); // medallion occupies the front axis
+});
+
+test('station stereo pan is bounded, matches the centre-camera sides and inverts for diametric pairs', () => {
+  // Every station pan stays inside the Web Audio [-1, 1] range.
+  for (const p of PAINTINGS) {
+    const pan = stationPanForCenter(p.angleDeg);
+    assert.ok(Number.isFinite(pan) && pan >= -1 && pan <= 1, `${p.id} pan bounded: ${pan}`);
+  }
+  // Centre camera looks along -Z with +X to the right (config GALLERY):
+  // p1 at -60° is on the right wall (detail-2 Mona Lisa) → positive pan;
+  // p6 at -120° is on the left → negative pan.
+  assert.ok(stationPanForCenter(-60) > 0, 'p1 (-60) pans right');
+  assert.ok(stationPanForCenter(-120) < 0, 'p6 (-120) pans left');
+  assert.equal(stationPanForCenter(0), 1, 'p2/p3 axis angle 0 → hard right');
+  assert.equal(stationPanForCenter(180), -1, 'p5 angle 180 → hard left');
+  assert.ok(Math.abs(stationPanForCenter(-60) - 0.5) < 1e-12, 'p1 pan is cos(-60)=+0.5');
+  assert.ok(Math.abs(stationPanForCenter(-120) + 0.5) < 1e-12, 'p6 pan is cos(-120)=-0.5');
+  // Diametrically opposite stations (p1↔p4, p2↔p5, p3↔p6) invert the pan.
+  const oppositePairs = [[-60, 120], [0, 180], [60, -120]];
+  for (const [a, b] of oppositePairs) {
+    assert.ok(
+      Math.abs(stationPanForCenter(a) + stationPanForCenter(b)) < 1e-12,
+      `opposite angles ${a}/${b} have opposite pans`,
+    );
+  }
+  // The yaw-relative helper agrees with the centre pan at yaw 0 and rotates
+  // the cue with the camera yaw (a 180° turn flips the angle-0 cue to left).
+  assert.ok(Math.abs(stationPanRelative(-60, 0) - stationPanForCenter(-60)) < 1e-12);
+  assert.equal(stationPanRelative(0, 0), 1);
+  assert.ok(Math.abs(stationPanRelative(0, Math.PI) - (-1)) < 1e-12);
+  assert.equal(stationPanRelative(0, Number.NaN), 1);
 });
 
 test('all audio sample files referenced by the engine exist', () => {

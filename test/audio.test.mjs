@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MemeAudio, scheduleChirp, CHIRP_PRESETS } from '../web/audio.mjs';
+import { MemeAudio, scheduleChirp, CHIRP_PRESETS, clampPan } from '../web/audio.mjs';
 
 // Minimal Web Audio graph mock: records oscillator/gain construction so the
 // synthesized blob voices can be tested without a real AudioContext.
 function makeMockAudioContext() {
-  const calls = { oscillators: 0, starts: 0, stops: 0, gains: 0, filters: 0, suspends: 0, resumes: 0 };
+  const calls = { oscillators: 0, starts: 0, stops: 0, gains: 0, filters: 0, suspends: 0, resumes: 0, panners: 0, pannerParams: [] };
   const param = (value = 0) => ({
     value,
     setValueAtTime() {},
@@ -39,6 +39,13 @@ function makeMockAudioContext() {
     createGain() { calls.gains += 1; return node('gain'); },
     createOscillator() { calls.oscillators += 1; return node('osc'); },
     createBiquadFilter() { calls.filters += 1; return node('filter'); },
+    createStereoPanner() {
+      calls.panners += 1;
+      const n = node('stereo-panner');
+      n.pan = param(0);
+      calls.pannerParams.push(n.pan);
+      return n;
+    },
     createBufferSource() { return node('buffer-source'); },
     createBuffer() { return { getChannelData: () => new Float32Array(8) }; },
     decodeAudioData: async () => ({ duration: 1, numberOfChannels: 1, length: 8, sampleRate: 44100 }),
@@ -119,4 +126,62 @@ test('setPaused suspends and resumes without the interrupt flag', async () => {
   await audio.setPaused(false);
   assert.equal(ctx.state, 'running');
   assert.equal(audio.interrupted, false);
+});
+
+test('clampPan bounds values to [-1, 1] and treats non-finite as centre', () => {
+  assert.equal(clampPan(0.5), 0.5);
+  assert.equal(clampPan(2), 1);
+  assert.equal(clampPan(-2), -1);
+  assert.equal(clampPan(1), 1);
+  assert.equal(clampPan(-1), -1);
+  assert.equal(clampPan(Number.NaN), 0);
+  assert.equal(clampPan(undefined), 0);
+});
+
+test('panned chirp/blip route through one StereoPanner with clamped pan values', async () => {
+  const ctx = makeMockAudioContext();
+  const audio = new MemeAudio({
+    AudioContextCtor: class { constructor() { return ctx; } },
+    fetchImpl: async () => { throw new Error('offline test'); },
+  });
+  await audio.unlock();
+
+  // 'pop' is a single-voice preset: exactly one panner for pan 0.5.
+  assert.equal(audio.chirp('pop', { pan: 0.5 }), 1);
+  assert.equal(ctx.calls.panners, 1);
+  assert.ok(Math.abs(ctx.calls.pannerParams[0].value - 0.5) < 1e-9);
+
+  // Out-of-range pans are clamped at the panner parameter.
+  audio.chirp('pop', { pan: 2 });
+  assert.equal(ctx.calls.pannerParams.at(-1).value, 1);
+  audio.chirp('pop', { pan: -2 });
+  assert.equal(ctx.calls.pannerParams.at(-1).value, -1);
+
+  // pan 0 and omitted pan never create a panner (unpanned node graph unchanged).
+  const pannersBefore = ctx.calls.panners;
+  audio.chirp('pop', { pan: 0 });
+  audio.chirp('pop');
+  assert.equal(ctx.calls.panners, pannersBefore);
+
+  // The teleport sweep is a blip and carries the station pan through the same route.
+  audio.teleport({ pan: 0.25 });
+  assert.equal(ctx.calls.panners, pannersBefore + 1);
+  assert.ok(Math.abs(ctx.calls.pannerParams.at(-1).value - 0.25) < 1e-9);
+  // Default teleport (no pan) stays centre and creates no panner.
+  audio.teleport();
+  assert.equal(ctx.calls.panners, pannersBefore + 1);
+});
+
+test('panned routing degrades to the bus when StereoPanner is unavailable', async () => {
+  const ctx = makeMockAudioContext();
+  delete ctx.createStereoPanner;
+  const audio = new MemeAudio({
+    AudioContextCtor: class { constructor() { return ctx; } },
+    fetchImpl: async () => { throw new Error('offline test'); },
+  });
+  await audio.unlock();
+  assert.doesNotThrow(() => audio.chirp('pop', { pan: 0.5 }));
+  assert.doesNotThrow(() => audio.blip({ pan: 0.5 }));
+  assert.doesNotThrow(() => audio.teleport({ pan: -0.5 }));
+  assert.equal(ctx.calls.panners, 0);
 });

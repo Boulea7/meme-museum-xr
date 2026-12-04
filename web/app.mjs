@@ -1,7 +1,7 @@
 // Composition root for Meme Museum core: boot, UI rendering, action router,
 // persistence, audio/lifecycle wiring and the render-loop frame hook.
 // Pattern follows pico-space-pro-kit/examples/echo-garden/web/app.mjs (MIT).
-import { PAINTINGS, objectiveKey } from './catalog.mjs';
+import { PAINTINGS, objectiveKey, stationPanForCenter } from './catalog.mjs';
 import {
   SAVE_KEY, createInitialState, loadGame, persistGame, clearSave,
   createLocalStorageAdapter, setLanguage, updateSettings, setLastStation,
@@ -660,7 +660,11 @@ function chooseStation(i, { fromContinue = false } = {}) {
   museum?.goToStation(i);
   museum?.mascotAtStation(i);
   flashTransition();
-  audio.teleport();
+  // Directional teleport sweep: pan follows the station's angle from the
+  // centre camera (p1 right +0.5, p6 left -0.5, p3 hard right, p5 hard left).
+  // goToStation resets the rig yaw to 0 and faces the painting, so the
+  // centre-based pan is the correct station-entry cue.
+  audio.teleport({ pan: stationPanForCenter(p.angleDeg) });
   render();
   puzzleStage?.open(i);
   noteActivity();

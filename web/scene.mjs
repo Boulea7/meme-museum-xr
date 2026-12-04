@@ -932,6 +932,9 @@ export function createMuseumScene({
   return {
     pick: pickAt,
     setHover,
+    // Current gallery rig yaw (radians); station fly-to resets it to 0. Used
+    // by yaw-relative spatial audio routing (catalog.stationPanRelative).
+    getYaw: () => yaw,
     goToStation,
     goToCenter,
     setActiveStation,

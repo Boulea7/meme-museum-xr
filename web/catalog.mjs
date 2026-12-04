@@ -174,6 +174,31 @@ export function stationAngleRad(painting) {
   return (painting.angleDeg * Math.PI) / 180;
 }
 
+function clampPan(v) {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(-1, Math.min(1, v));
+}
+
+// Stereo pan for the station teleport cue from the gallery CENTRE camera
+// (config.mjs GALLERY.centerCamera (0,1.5,0.9) → centerTarget (0,1.62,-1.2),
+// forward ≈ -Z; +X is the viewer's right). A station at angle a sits at
+// x = R cos a (stationPosition), so cos(a) is the directional pan:
+// p1 (-60°) → +0.5 (right, matches detail-2's Mona Lisa on the right wall),
+// p6 (-120°) → -0.5 (left), p3 (0°) → +1, p5 (180°) → -1 (opposite pairs
+// invert). Values are clamped to the Web Audio [-1, 1] pan range.
+export function stationPanForCenter(angleDeg) {
+  return clampPan(Math.cos((Number(angleDeg) * Math.PI) / 180));
+}
+
+// Pan in a camera frame rotated by yawRad (radians): the station direction
+// relative to the current view is cos(angleRad - yawRad). Reserved for
+// yaw-aware routing; station entry resets the rig yaw to 0 (scene.flyTo), so
+// chooseStation uses stationPanForCenter.
+export function stationPanRelative(angleDeg, yawRad) {
+  const angleRad = (Number(angleDeg) * Math.PI) / 180;
+  return clampPan(Math.cos(angleRad - Number(yawRad || 0)));
+}
+
 // World position of a station group centre on the wall ring.
 export function stationPosition(painting, radius = 5.9) {
   const a = stationAngleRad(painting);
