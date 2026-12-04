@@ -620,6 +620,12 @@ function startGame(continuing = false) {
   const lastId = state.gallery.lastStation;
   const lastIndex = PAINTINGS.findIndex((p) => p.id === lastId);
   if (continuing && lastIndex >= 0) {
+    // A save whose first-60-seconds script never reached its second-line
+    // checkpoint (player paused → title mid-intro) resumes the guide from the
+    // gallery beat before teleporting to the last station. guide.start() enters
+    // the gallery phase; chooseStation's notifyStation then transitions it to
+    // the station phase normally. Completed tutorials keep the direct jump.
+    if (runIntroGuide) guide?.start();
     chooseStation(lastIndex, { fromContinue: true });
     showSubtitle(t('blob.welcomeBack'), 7000);
   } else {
@@ -1018,8 +1024,12 @@ function resolveStageMarker(i, { next = false } = {}) {
   const p = PAINTINGS[i];
   if (p?.kind === 'find') {
     const markers = [...root.querySelectorAll('.find-marker')];
-    const live = next ? markers.filter((m) => !m.classList.contains('caught')) : markers;
-    return live.find((m) => m.dataset.targetId?.endsWith('-big')) ?? live[0] ?? null;
+    // Both the first-target lock and the next-pulse must skip already-caught
+    // markers: after a mid-script exit → Continue the saved run remounts with
+    // p1-big already .caught, and the strong ring must not lock a collected
+    // target (onboarding 问题4 / P1).
+    const live = markers.filter((m) => !m.classList.contains('caught'));
+    return live.find((m) => m.dataset.targetId?.endsWith('-big')) ?? live[0] ?? markers[0] ?? null;
   }
   if (p?.kind === 'sequence') {
     const markers = [...root.querySelectorAll('.seq-marker')];
@@ -1064,6 +1074,13 @@ const guide = createGuideDirector({
   onPulseNext: () => { puzzleStage?.hint?.({ level: 1 }); },
   onFirstCatch: () => { haptic(20); },
   onFinish: () => {
+    state = markIntroDone(state);
+    persist();
+  },
+  // Early checkpoint after the second scripted collection line (same idempotent
+  // state transition as onFinish): a player who exits to the title mid-script
+  // and presses Continue re-enters the guide instead of losing the path.
+  onIntroScriptDone: () => {
     state = markIntroDone(state);
     persist();
   },

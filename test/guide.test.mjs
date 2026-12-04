@@ -41,7 +41,7 @@ function setupDirector() {
   catchEl.dataset.targetId = 'p1-big';
   const anchorEl = doc.createElement('div');
 
-  const calls = { say: [], announce: [], galleryCue: 0, stationCue: [], pulseNext: 0, firstCatch: [], finish: 0 };
+  const calls = { say: [], announce: [], galleryCue: 0, stationCue: [], pulseNext: 0, firstCatch: [], finish: 0, introScriptDone: 0 };
   const timers = fakeTimers();
   const director = createGuideDirector({
     overlay,
@@ -59,6 +59,7 @@ function setupDirector() {
     onPulseNext: () => { calls.pulseNext += 1; },
     onFirstCatch: (p, done) => calls.firstCatch.push({ id: p.id, done, hook: true }),
     onFinish: () => { calls.finish += 1; },
+    onIntroScriptDone: () => { calls.introScriptDone += 1; },
   });
   return { director, overlay, timers, calls, layer, galleryEl, firstEl, nextEl, catchEl, anchorEl };
 }
@@ -100,6 +101,8 @@ test('guide runs the full gallery → station → first catch → second line �
   assert.ok(calls.firstCatch.some((c) => c.hook && c.done === 1));
   assert.equal(h.anchorEl.classList.contains('guide-progress-pop'), true);
   assert.equal(layer.querySelector('[data-guide="cheer"]').classList.contains('play'), true);
+  // The early intro60sDone checkpoint waits for the SECOND collection line.
+  assert.equal(calls.introScriptDone, 0, 'onIntroScriptDone must not fire after one catch');
 
   timers.runNext(); // 950ms → next-target pulse
   assert.equal(director.phase, 'secondPulse');
@@ -109,6 +112,10 @@ test('guide runs the full gallery → station → first catch → second line �
   // Second collection → GDD line 2.
   director.notifyPatch('p1', { found: ['p1-big', 'p1-m1'] }, p1State(['p1-big', 'p1-m1']));
   assert.equal(calls.say.some(([k]) => k === 'p1.blobLine2'), true);
+  // The early checkpoint fires exactly once, right after the second line,
+  // while the director is still active (outro/complete comes later).
+  assert.equal(calls.introScriptDone, 1, 'onIntroScriptDone fires exactly once after two collections');
+  assert.equal(director.active, true, 'guide stays active until the full outro');
 
   timers.runNext(); // release focus
   assert.equal(nextEl.classList.contains('guide-focus-target'), false);
@@ -126,6 +133,7 @@ test('guide runs the full gallery → station → first catch → second line �
   // A late patch after completion must not resurrect the director.
   director.notifyPatch('p1', { found: ['p1-big', 'p1-m1', 'p1-m2'] }, p1State(['p1-big', 'p1-m1', 'p1-m2']));
   assert.equal(calls.finish, 1);
+  assert.equal(calls.introScriptDone, 1, 'early checkpoint must not fire again');
   director.cancel();
 });
 

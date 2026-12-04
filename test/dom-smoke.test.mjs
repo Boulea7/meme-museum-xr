@@ -259,3 +259,143 @@ test('gallery edge turn buttons: localized aria, throttle and station guard', as
   // The future Kotlin/DPAD bridge uses the same global funnel.
   assert.equal(typeof globalThis.__mmTurn, 'function');
 });
+
+// --- Onboarding early-checkpoint / mid-script continue (ITEM 1) -------------
+// The shared composition root above carries one long-lived save across the
+// stateful cases. These two cases each need an INDEPENDENT fresh save
+// ("新档" / "另一新档"), so they install a fresh mini-DOM + memory storage and
+// re-evaluate web/app.mjs under a cache-busting URL: the app module body runs
+// again against the new globals (fresh `state`, storage and DOM wiring) while
+// the stateless leaf modules stay cached. Appended after the shared cases so
+// redefining global document/window cannot affect them.
+let freshBootSeq = 0;
+async function bootFreshApp() {
+  const boot = installMiniDom({ html: indexHtml, reducedMotion: true });
+  freshBootSeq += 1;
+  const appUrl = new URL('../web/app.mjs', import.meta.url);
+  appUrl.searchParams.set('fresh-boot', String(freshBootSeq));
+  await import(appUrl.href);
+  const MM = globalThis.MemeMuseum;
+  assert.ok(MM, 'fresh app boot exposes the MemeMuseum QA seam');
+  return {
+    doc: boot.doc,
+    storage: boot.storage,
+    $: (id) => boot.doc.getElementById(id),
+    MM,
+  };
+}
+
+test('onboarding A: two scripted collections persist intro60sDone early while the guide stays active', async () => {
+  const app = await bootFreshApp();
+  const { $, MM } = app;
+
+  // New save → Start → the guide auto-starts in the gallery beat.
+  $('btn-start').click();
+  await waitFor(() => $('title-screen').hidden === true, { label: 'A title hidden after Start' });
+  await waitFor(
+    () => MM.qa.guideState().active === true && MM.qa.guideState().phase === 'gallery',
+    { label: 'A guide gallery phase' },
+  );
+
+  // Dock 1 → p1 find stage; the strong cue locks onto the big guided marker.
+  const dockButtons = $('station-dock').querySelectorAll('.dock-btn');
+  dockButtons[0].click();
+  await waitFor(
+    () => MM.qa.stage().open === true && MM.qa.stage().kind === 'find',
+    { label: 'A p1 find stage open' },
+  );
+  const stage = $('puzzle-stage-root').querySelector('.puzzle-stage');
+  const big = stage.querySelector('[data-target-id="p1-big"]');
+  const m1 = stage.querySelector('[data-target-id="p1-m1"]');
+  assert.ok(big && m1, 'A both scripted markers exist');
+  await waitFor(
+    () => big.classList.contains('guide-focus-target'),
+    { timeout: 3000, label: 'A station guide focus on p1-big' },
+  );
+
+  // Collect the big blob then the first side marker: the second collection
+  // speaks p1.blobLine2 and fires the early intro60sDone checkpoint.
+  big.click();
+  m1.click();
+
+  await waitFor(
+    () => MM.state.tutorial.intro60sDone === true,
+    { timeout: 3000, label: 'A intro60sDone persisted after the second collection' },
+  );
+  assert.equal(MM.qa.guideState().active, true, 'A guide director remains active until the full outro');
+  // The first catch's 950 ms beat advances the director into the second-pulse
+  // phase; the early checkpoint must not have torn the script down.
+  await waitFor(
+    () => MM.qa.guideState().phase === 'secondPulse',
+    { timeout: 3000, label: 'A guide reaches secondPulse after the two catches' },
+  );
+  assert.equal(MM.qa.guideState().active, true, 'A guide still active in secondPulse');
+  // The checkpoint is written through the same persist path as onFinish.
+  assert.ok(app.storage.length >= 1, 'A fresh save was persisted to the mini storage');
+
+  MM.qa.guideCancel();
+});
+
+test('onboarding B: pause → title → Continue resumes the guide and never locks a caught marker', async () => {
+  const app = await bootFreshApp();
+  const { doc, $, MM } = app;
+
+  // Second independent new save: Start → dock 1 → collect ONLY p1-big.
+  $('btn-start').click();
+  await waitFor(() => $('title-screen').hidden === true, { label: 'B title hidden after Start' });
+  await waitFor(
+    () => MM.qa.guideState().active === true && MM.qa.guideState().phase === 'gallery',
+    { label: 'B guide gallery phase' },
+  );
+  $('station-dock').querySelectorAll('.dock-btn')[0].click();
+  await waitFor(
+    () => MM.qa.stage().open === true && MM.qa.stage().kind === 'find',
+    { label: 'B p1 find stage open' },
+  );
+  const stageBefore = $('puzzle-stage-root').querySelector('.puzzle-stage');
+  const bigBefore = stageBefore.querySelector('[data-target-id="p1-big"]');
+  await waitFor(
+    () => bigBefore.classList.contains('guide-focus-target'),
+    { timeout: 3000, label: 'B station guide focus on p1-big' },
+  );
+  bigBefore.click();
+  await waitFor(
+    () => bigBefore.classList.contains('caught'),
+    { timeout: 3000, label: 'B p1-big caught' },
+  );
+  assert.equal(MM.state.tutorial.intro60sDone, false, 'B intro not done after a single collection');
+
+  // Mid-script exit: HUD pause → pause menu "返回标题" (backToTitle cancels
+  // the guide and closes the stage; the save keeps lastStation=p1 + found big).
+  $('btn-pause').click();
+  assert.equal($('pause-modal').hidden, false, 'B pause modal opens');
+  assert.equal(MM.qa.guideState().paused, true, 'B guide suspended by pause');
+  $('pause-title-btn').click();
+  await waitFor(() => $('title-screen').hidden === false, { label: 'B back to title' });
+  assert.equal(MM.qa.guideState().active, false, 'B guide cancelled on return to title');
+  assert.equal($('btn-continue').hidden, false, 'B Continue is available with the saved run');
+
+  // Continue must re-enter the guide (flag still false) and teleport to p1.
+  $('btn-continue').click();
+  await waitFor(
+    () => MM.qa.stage().open === true && MM.qa.stage().kind === 'find',
+    { timeout: 9000, label: 'B p1 find stage reopened via Continue' },
+  );
+  await waitFor(
+    () => MM.qa.guideState().active === true && MM.qa.guideState().phase === 'station',
+    { timeout: 5000, label: 'B guide resumed into station phase' },
+  );
+
+  // The strong ring must lock onto a LIVE (uncaught) marker — the remounted
+  // p1-big carries .caught from the persisted found list and must be skipped.
+  const focusTarget = await waitFor(
+    () => doc.querySelector('.guide-focus-target'),
+    { timeout: 4000, label: 'B guide focus target after continue' },
+  );
+  assert.ok(focusTarget, 'B a guide-focus-target exists after Continue');
+  assert.equal(focusTarget.classList.contains('caught'), false, 'B focus target must not be an already-caught marker');
+  assert.equal(focusTarget.dataset.targetId, 'p1-m1', 'B strong lock moves to the first uncaught marker p1-m1');
+  assert.equal(doc.body.classList.contains('stage-open'), true, 'B stage-open body class present while bench open');
+
+  MM.qa.guideCancel();
+});

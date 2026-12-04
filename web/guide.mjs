@@ -234,6 +234,11 @@ export function createGuideDirector(deps = {}) {
     onPulseNext = () => {},
     onFirstCatch = () => {},
     onFinish = () => {},
+    // Fired exactly once when the second scripted collection line is spoken
+    // (the early intro60sDone checkpoint): the flag is persisted while the
+    // director still runs its outro, so a mid-script exit → Continue path can
+    // re-enter the guide instead of skipping it.
+    onIntroScriptDone = () => {},
     timers = {},
   } = deps;
   const setTimer = timers.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
@@ -436,6 +441,10 @@ export function createGuideDirector(deps = {}) {
       if (done >= 2 && stationIndex === 0 && !secondLineShown) {
         secondLineShown = true;
         say('p1.blobLine2', 9000);
+        // Early completion checkpoint (review P1): persist intro60sDone at the
+        // second collection line rather than waiting for the full outro. The
+        // secondLineShown guard makes this fire at most once per guide run.
+        onIntroScriptDone?.();
       }
       void patch;
     },
