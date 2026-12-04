@@ -3,7 +3,7 @@
 - 生成日期 / Generated: **2026-12-04**
 - 机器可读清单 / Machine-readable manifest: [`web/art/CREDITS.json`](web/art/CREDITS.json)（46 条记录：44 个原有素材文件 + 自托管宋体子集 woff2 与 OFL 文本，每条含 `path / title / author / source_url / license / modifications / size_bytes`）
 - 处理脚本与原始元数据 / Reproducible pipeline: [`tools/`](tools/)（`fetch_paintings.py`、`process_paintings.py`、`fetch_env_polyhaven.py`、`pack_glb.py`、`prepare_web_assets.py`、`build_credits.py`；元数据 `tools/paintings_metadata.json`、`tools/env_polyhaven_metadata.json`、`tools/delivery_manifest.json`）
-- 本地 CC0 素材库 / Local CC0 library: `/Users/ln/Developer/Personal/pico-asset-library`（各来源目录的 `LICENSE_NOTES.md` 与 `manifest.json` 记录了完整采集与校验过程）
+- 本地 CC0 素材库 / Local CC0 library: `~/Developer/Personal/pico-asset-library`（各来源目录的 `LICENSE_NOTES.md` 与 `manifest.json` 记录了完整采集与校验过程；`tools/prepare_web_assets.py` 可用环境变量 `PICO_ASSET_LIBRARY` 指向其他检出位置）
 
 ## 1. 许可总览 / License overview
 

@@ -16,9 +16,18 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
-PROJ = "/Users/ln/Developer/Personal/meme-museum-xr"
-LIB = "/Users/ln/Developer/Personal/pico-asset-library"
+# Repository root is the parent of this script's directory (tools/); override
+# with MEME_MUSEUM_ROOT for a packaged copy.
+PROJ = os.environ.get("MEME_MUSEUM_ROOT") or str(Path(__file__).resolve().parents[1])
+# The curated CC0 asset library is a sibling checkout on the authoring machine.
+# On any other machine point PICO_ASSET_LIBRARY at its clone; the default is
+# ~/Developer/Personal/pico-asset-library (home-directory derived, no user name).
+LIB = os.environ.get(
+    "PICO_ASSET_LIBRARY",
+    str(Path.home() / "Developer" / "Personal" / "pico-asset-library"),
+)
 TOOLS = os.path.join(PROJ, "tools")
 ENV_OUT = os.path.join(PROJ, "web", "art", "env")
 MODEL_OUT = os.path.join(PROJ, "web", "art", "models")

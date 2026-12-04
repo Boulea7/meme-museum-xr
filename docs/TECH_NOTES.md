@@ -1,6 +1,6 @@
 # Meme Museum XR — Technical Notes
 
-- Project: `/Users/ln/Developer/Personal/meme-museum-xr`（《抽象名画馆 · 黄团修复师》/ Meme Museum: Blob Restorer）
+- Project: `meme-museum-xr`（本仓库根目录 / repository root；《抽象名画馆 · 黄团修复师》/ Meme Museum: Blob Restorer）
 - Date: 2026-12-04
 - Purpose: capture the proven zero-build architecture of the owner's **Echo Garden** example and the **Neon Coaster XR** repo, and give the next implementation agent a copy-ready layout and skeleton.
 - Design baseline: [`docs/GDD.md`](./GDD.md) (game rules, 6 paintings, Blob, i18n keys §14, save schema §13, parameters §5, budgets §16).
@@ -10,12 +10,12 @@
 
 | Source | What it provides |
 | --- | --- |
-| `/Users/ln/Developer/Personal/pico-space-pro-kit/examples/echo-garden/` | The structural template: `web/*.mjs` (10 modules, ~1.2k lines incl. HTML/CSS), `test/*.test.mjs` (9 tests, all pass on Node v26.13.1), Android host (`MainActivity.kt`, `GardenApp.kt`, `LocalGameHttpServer.kt`), manifest/network config/Gradle, README, MIT licenses, vendored Three.js **0.174.0** ESM build + upstream MIT |
-| `/Users/ln/Developer/Personal/neon-coaster-xr/` | Origin of the loopback HTTP server (MIT, `Copyright (c) 2026 Neon Coaster XR Contributors`); richer unified input (`game/src/core/xrInput.ts`: controller rays, drag threshold, gaze fallback, reticle, magnetism), bilingual dictionary (`game/src/core/i18n.ts`), safe localStorage wrapper (`game/src/modes/leaderboard.ts`), fuller Android WebView host (`android/app/src/main/kotlin/dev/neoncoaster/xr/MainActivity.kt`) |
-| `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` §3.6 | `SpatialVisibleWebView` 0-FPS black-screen root cause and the four-item fix kit; NoTitleBar theme; transparent-layer warning; viewport CSS |
-| `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/CONTROLLERS_AND_TRACKERS.md` §3 | PICO WebXR input status: standard `XRInputSource` controllers + `hand-tracking`; as of PICO OS 6.3.0 browser eye-hand `transient-pointer` pending OTA |
-| `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/SPATIAL_DEV_ROUTES.md`, `DEVELOPER_FIELD_NOTES.md` | Chromium M138 shared kernel across PICO Browser / WebView / Web App Runtime; WebView lacks full WebXR → hand off to PICO Browser; verify real session mode on device |
-| `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/SPATIAL_GAME_STUDIES.md` | Echo Garden design/acceptance rationale (spatial audio per instrument, mute-playable, same seed → same phrase) |
+| `~/Developer/Personal/pico-space-pro-kit/examples/echo-garden/` | The structural template: `web/*.mjs` (10 modules, ~1.2k lines incl. HTML/CSS), `test/*.test.mjs` (9 tests, all pass on Node v26.13.1), Android host (`MainActivity.kt`, `GardenApp.kt`, `LocalGameHttpServer.kt`), manifest/network config/Gradle, README, MIT licenses, vendored Three.js **0.174.0** ESM build + upstream MIT |
+| `~/Developer/Personal/neon-coaster-xr/` | Origin of the loopback HTTP server (MIT, `Copyright (c) 2026 Neon Coaster XR Contributors`); richer unified input (`game/src/core/xrInput.ts`: controller rays, drag threshold, gaze fallback, reticle, magnetism), bilingual dictionary (`game/src/core/i18n.ts`), safe localStorage wrapper (`game/src/modes/leaderboard.ts`), fuller Android WebView host (`android/app/src/main/kotlin/dev/neoncoaster/xr/MainActivity.kt`) |
+| `~/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` §3.6 | `SpatialVisibleWebView` 0-FPS black-screen root cause and the four-item fix kit; NoTitleBar theme; transparent-layer warning; viewport CSS |
+| `~/Developer/Personal/pico-space-pro-kit/docs/CONTROLLERS_AND_TRACKERS.md` §3 | PICO WebXR input status: standard `XRInputSource` controllers + `hand-tracking`; as of PICO OS 6.3.0 browser eye-hand `transient-pointer` pending OTA |
+| `~/Developer/Personal/pico-space-pro-kit/docs/SPATIAL_DEV_ROUTES.md`, `DEVELOPER_FIELD_NOTES.md` | Chromium M138 shared kernel across PICO Browser / WebView / Web App Runtime; WebView lacks full WebXR → hand off to PICO Browser; verify real session mode on device |
+| `~/Developer/Personal/pico-space-pro-kit/docs/SPATIAL_GAME_STUDIES.md` | Echo Garden design/acceptance rationale (spatial audio per instrument, mute-playable, same seed → same phrase) |
 
 Verification run while writing these notes: `cd .../echo-garden && node --test test/*.test.mjs` → **9 pass / 0 fail**. The documented dev server command is the one in the brief. No headset/adb action was taken.
 
@@ -581,7 +581,7 @@ Rules for the implementation agent:
 Echo Garden uses only the built-in test runner — no framework, no install:
 
 ```sh
-cd /Users/ln/Developer/Personal/meme-museum-xr
+cd meme-museum-xr
 node --test test/*.test.mjs
 ```
 
@@ -752,7 +752,7 @@ Build: Android SDK 35 + JDK 21 + the repo Gradle wrapper (`./gradlew --max-worke
 
 ## 10. PICO WebView pitfalls and how Echo Garden avoids them
 
-Primary doc: `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` §3.6 ("Spatial Compose 真机独家深坑", lines ~340-410). Related: `docs/DEVELOPER_FIELD_NOTES.md` (verify which host actually renders; packaged-asset staleness; WebView file chooser), `docs/SPATIAL_DEV_ROUTES.md` (three Chromium M138 kernels; only the Web App Runtime enables WebSpatial; PICO Browser/WebView degrade to standard 2D web).
+Primary doc: `~/Developer/Personal/pico-space-pro-kit/docs/PITFALLS_AND_HARDWARE_BUGS.md` §3.6 ("Spatial Compose 真机独家深坑", lines ~340-410). Related: `docs/DEVELOPER_FIELD_NOTES.md` (verify which host actually renders; packaged-asset staleness; WebView file chooser), `docs/SPATIAL_DEV_ROUTES.md` (three Chromium M138 kernels; only the Web App Runtime enables WebSpatial; PICO Browser/WebView degrade to standard 2D web).
 
 ### 10.1 The `SpatialVisibleWebView` 0-FPS black screen
 
@@ -799,7 +799,7 @@ Echo Garden deliberately does **not** use Spatial Compose / `AndroidView`. It sh
 This follows the Echo Garden pattern (flat `web/` modules + root `test/`) and maps every GDD subsystem to a pure-testable module. Start with the skeleton in §12; grow into this tree milestone by milestone (GDD §20 M1 vertical slice first).
 
 ```
-/Users/ln/Developer/Personal/meme-museum-xr/
+meme-museum-xr/
   LICENSE                         # MIT for project code (add before first commit)
   README.md                       # run: python3 -m http.server 8080 --bind 127.0.0.1 --directory web
                                   # test: node --test test/*.test.mjs ; Android build instructions
@@ -868,18 +868,18 @@ This follows the Echo Garden pattern (flat `web/` modules + root `test/`) and ma
 Copy the vendor files now (the brief's architecture step; the implementation agent runs these). **Both minified files are required** because this r174 vendor split has `three.module.min.js` import `./three.core.min.js`:
 
 ```sh
-mkdir -p /Users/ln/Developer/Personal/meme-museum-xr/web/vendor
-cp /Users/ln/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/three.module.min.js \
-   /Users/ln/Developer/Personal/meme-museum-xr/web/vendor/
-cp /Users/ln/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/three.core.min.js \
-   /Users/ln/Developer/Personal/meme-museum-xr/web/vendor/
-cp /Users/ln/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/LICENSE-three.txt \
-   /Users/ln/Developer/Personal/meme-museum-xr/web/vendor/
+mkdir -p web/vendor
+cp ~/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/three.module.min.js \
+   web/vendor/
+cp ~/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/three.core.min.js \
+   web/vendor/
+cp ~/Developer/Personal/pico-space-pro-kit/examples/echo-garden/web/vendor/LICENSE-three.txt \
+   web/vendor/
 ```
 
-Verify the copy with `node --input-type=module -e "import('/Users/ln/Developer/Personal/meme-museum-xr/web/scene.mjs')"` after placing the skeleton files (or simply serve and load the page).
+Verify the copy from the repository root with `node --input-type=module -e "import('./web/scene.mjs')"` after placing the skeleton files (or simply serve and load the page).
 
-When porting the Android server, also copy `/Users/ln/Developer/Personal/pico-space-pro-kit/examples/echo-garden/licenses/Neon-Coaster-MIT.txt` into `meme-museum-xr/android/licenses/` (or `THIRD_PARTY_NOTICES.md`) because that server is Neon Coaster's MIT work.
+When porting the Android server, also copy `~/Developer/Personal/pico-space-pro-kit/examples/echo-garden/licenses/Neon-Coaster-MIT.txt` into `meme-museum-xr/android/licenses/` (or `THIRD_PARTY_NOTICES.md`) because that server is Neon Coaster's MIT work.
 
 ---
 
@@ -1662,7 +1662,7 @@ test('zh and en dictionaries have identical key sets', () => {
 ```sh
 # 1) vendor three r174 (commands in section 11)
 # 2) tests
-cd /Users/ln/Developer/Personal/meme-museum-xr
+cd meme-museum-xr
 node --test test/*.test.mjs
 # 3) serve and QA (headless ego-qa / ego-browser per local rules; do not touch the headset)
 python3 -m http.server 8080 --bind 127.0.0.1 --directory web
@@ -1693,4 +1693,4 @@ Expected skeleton behavior: six warm gallery stations in an arc with framed plac
 
 ---
 
-*This notes document is a study artifact for the Meme Museum implementation agents. All referenced reference repositories were read only; no files under `/Users/ln/Developer/Personal/pico-space-pro-kit` were modified.*
+*This notes document is a study artifact for the Meme Museum implementation agents. All referenced reference repositories were read only; no files under `~/Developer/Personal/pico-space-pro-kit` were modified.*

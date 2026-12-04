@@ -40,7 +40,7 @@ front mark auto-fitted onto that card; the XML arrays list the stack as
 
 ```sh
 # Pillow is required (the system python3 may not have it); any Pillow venv works,
-# e.g. the template venv: /Users/ln/Developer/Personal/vibelab-starter/.venv/bin/python
+# e.g. the template venv: ~/Developer/Personal/vibelab-starter/.venv/bin/python
 python3 -m venv /tmp/mm-venv && /tmp/mm-venv/bin/pip install pillow
 
 # store/source/icon-source-1024.png is the committed transparent blob source
@@ -121,7 +121,7 @@ renders deterministically offline.
 
 ```sh
 python3 -I tools/vibelab_check.py .        # manifest + media + static rules (must be 0 FAIL)
-/Users/ln/Developer/Personal/vibelab-starter/.venv/bin/python -I tools/make_icon.py --check
+~/Developer/Personal/vibelab-starter/.venv/bin/python -I tools/make_icon.py --check
                                            # icon redline + card margins (check: OK / -> PASS)
 python3 -I -m unittest discover -s tools   # checker + icon-fit unit suite (66 tests with Pillow)
 npm test                                   # web core node:test suite

@@ -998,7 +998,7 @@ interface CertificateRecord {
 ## 18. 验收清单（Acceptance Checklist）
 
 ### 18.1 内容与流程
-- [ ] 目录 `/Users/ln/Developer/Personal/meme-museum-xr/docs/GDD.md` 存在且与本文件一致；工程仓库初始化（MIT LICENSE、README、`ASSET_CREDITS.md` 素材台账）。
+- [ ] 目录 `docs/GDD.md` 存在且与本文件一致；工程仓库初始化（MIT LICENSE、README、`ASSET_CREDITS.md` 素材台账）。
 - [ ] 标题 → 画廊 → 站点 → 谜题 → 修复演出 → 证书 → 档案面板 → 下一站流程完整可走通；6 幅画全部可修复。
 - [ ] 首 60 秒脚本节拍全部实现：新存档无任何文字教程情况下，QA 新人（未看过设计）能在 60s 内完成 2 次收集。
 - [ ] 6 幅画的恶作剧、谜题类型、目标数、提示文案、成功台词、复活演出与第 4 节逐条一致。

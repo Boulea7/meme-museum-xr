@@ -20,7 +20,7 @@
 8. **文案**：名称 ≤50 字符；一句话简介 ≤80；应用简介/版本说明各 ≤1000 字符，Markdown 仅允许 **H1–H3、加粗、有序/无序列表、超链接、代码块**；内容标签最多 10 个（10 个字典大类 + 自定义每个 ≤10 字符）；特性标签至少 1 项（9 选 1 枚举）；队友 ≤3。【官方明文】[发布指南](https://developer-cn.picoxr.com/document/distribute/upload-to-vibelab/)
 9. **AI 字段必填且面向用户展示**：AI IDE/创作工具（Claude Code / Codex CLI / Cursor / Trae CLI / GitHub Copilot / 其他）+ 主要 AI 模型（可模糊搜索预设或自定义），必须按该作品**真实生产工具**填写。【官方明文】[发布指南](https://developer-cn.picoxr.com/document/distribute/upload-to-vibelab/)
 10. **审核状态机**：草稿 → 审核中 → 审核拒绝（可看错误日志/原因，修复后重新提交）/ 在架（展示版本名）/ 已下架；结果走站内信；**「我的作品」显示在架 + 头显详情页可打开才算上架回执**。Android Spatial/Unity 先过云端自动打包校验再人工审核。【官方明文】[发布指南](https://developer-cn.picoxr.com/document/distribute/upload-to-vibelab/)
-11. **Space Program 绑定**：2026 中国区报名+交件 **2026-12-19 09:00（UTC+8）截止**；获奖作品**必须在 Vibe Lab 以真实信息发布并保持可下载、配合标注**，违约可被要求 **15 个工作日内全额退还奖金**；参赛作品按本地多份官方转述口径需在 Vibe Lab 简介首行加 `【PICO Space Program 参赛作品】`（该前缀在本次抓取的 PDF/首页静态文本中未直接出现，见 §10 待复核 #1）。【官方明文】[赛规 PDF](https://spaceprogram-cn.picoxr.com/docs/pico-space-program-rules.pdf) · [赛事官网](https://spaceprogram-cn.picoxr.com/)；前缀证据见 [本地] `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/CONTESTS_AND_AWARDS.md`
+11. **Space Program 绑定**：2026 中国区报名+交件 **2026-12-19 09:00（UTC+8）截止**；获奖作品**必须在 Vibe Lab 以真实信息发布并保持可下载、配合标注**，违约可被要求 **15 个工作日内全额退还奖金**；参赛作品按本地多份官方转述口径需在 Vibe Lab 简介首行加 `【PICO Space Program 参赛作品】`（该前缀在本次抓取的 PDF/首页静态文本中未直接出现，见 §10 待复核 #1）。【官方明文】[赛规 PDF](https://spaceprogram-cn.picoxr.com/docs/pico-space-program-rules.pdf) · [赛事官网](https://spaceprogram-cn.picoxr.com/)；前缀证据见 [本地] `~/Developer/Personal/pico-space-pro-kit/docs/CONTESTS_AND_AWARDS.md`
 
 ---
 
@@ -73,7 +73,7 @@
 | R11 | 包名（applicationId）**不能沿用模板默认值**（如含 `com.UnityTechnologies`/`com.DefaultCompany`/`template`/`com.pico.*.template`）、不能与其他应用相同；**首次提交前定好，之后不要再改**——改包名等于另一个应用，已安装用户收不到更新 | 【官方明文】[提交要求](https://developer-cn.picoxr.com/document/distribute/pico-vibelab-requirements/) |
 | R12 | 不要在 `gradle.properties` 中指定 `org.gradle.java.home` | 【官方明文】[提交要求](https://developer-cn.picoxr.com/document/distribute/pico-vibelab-requirements/) |
 
-**本机实证的仓库形状（模板应复刻）**：GazeDrop 主仓的 Gradle 根在 `android/` 子目录（含 `settings.gradle.kts`、`build.gradle.kts`、`gradle.properties`、`gradlew(.bat)`、`gradle/wrapper/`、单一 `app/` module、`vibelab.yaml`）；为满足 R4，团队导出了**单应用提交仓**（把 `android/` 内容提升为仓库根、移除本地调试签名与综合仓旧配置），以 Git Bundle 留档，干净克隆用 JDK17 + Gradle 8.13 + AGP 8.13.2 跑通 46 项任务。[本地] `/Users/ln/Developer/Personal/gazedrop-xr/android/`（`gradle-wrapper.properties` 为 `gradle-8.13-bin.zip`；`gradle/libs.versions.toml` 中 `agp = "8.13.2"`；`app/build.gradle.kts`：`compileSdk=35`、`minSdk=32`、`targetSdk=35`、Java/Kotlin target 11）；`creator-platforms.md` 第 223、235 行。
+**本机实证的仓库形状（模板应复刻）**：GazeDrop 主仓的 Gradle 根在 `android/` 子目录（含 `settings.gradle.kts`、`build.gradle.kts`、`gradle.properties`、`gradlew(.bat)`、`gradle/wrapper/`、单一 `app/` module、`vibelab.yaml`）；为满足 R4，团队导出了**单应用提交仓**（把 `android/` 内容提升为仓库根、移除本地调试签名与综合仓旧配置），以 Git Bundle 留档，干净克隆用 JDK17 + Gradle 8.13 + AGP 8.13.2 跑通 46 项任务。[本地] `~/Developer/Personal/gazedrop-xr/android/`（`gradle-wrapper.properties` 为 `gradle-8.13-bin.zip`；`gradle/libs.versions.toml` 中 `agp = "8.13.2"`；`app/build.gradle.kts`：`compileSdk=35`、`minSdk=32`、`targetSdk=35`、Java/Kotlin target 11）；`creator-platforms.md` 第 223、235 行。
 
 ### 2.2 两条提交路线
 
@@ -105,7 +105,7 @@
 | 其他（手动输入 ≤10 字符） | `custom`（CLI 允许自定义串 ≤20 字符） | 否 | 仅人工审核；同上 |
 
 【官方明文】[发布指南](https://developer-cn.picoxr.com/document/distribute/upload-to-vibelab/)「技术栈选型注意」；[提交要求](https://developer-cn.picoxr.com/document/distribute/pico-vibelab-requirements/) 首段；【CLI 0.1.16】`Ne=["android_spatial","unity","ue","godot"]` + custom 校验。
-> 团队先例 `neon-coaster-xr` 使用 `tech_stack: webxr_android_hybrid`（Three.js/WebXR + 薄 Android 壳）：该串长度 20，恰好满足 CLI custom ≤20，但**不满足网页表单「其他手动输入 ≤10 字符」口径**；且按中国 Space Program 官方规则 PDF（2026-12-04 核对），赛事设三条赛道、规则另定义四种作品类型；纯 WebXR 网页不属于四种作品类型任一 SDK 形态，能否参评需官方确认（可先以 Vibe Lab hybrid 上架收 Star）。[本地] `/Users/ln/Developer/Personal/neon-coaster-xr/android/vibelab.yaml`；`creator-platforms.md` 第 226、428 行（待复核 #8）。
+> 团队先例 `neon-coaster-xr` 使用 `tech_stack: webxr_android_hybrid`（Three.js/WebXR + 薄 Android 壳）：该串长度 20，恰好满足 CLI custom ≤20，但**不满足网页表单「其他手动输入 ≤10 字符」口径**；且按中国 Space Program 官方规则 PDF（2026-12-04 核对），赛事设三条赛道、规则另定义四种作品类型；纯 WebXR 网页不属于四种作品类型任一 SDK 形态，能否参评需官方确认（可先以 Vibe Lab hybrid 上架收 Star）。[本地] `~/Developer/Personal/neon-coaster-xr/android/vibelab.yaml`；`creator-platforms.md` 第 226、428 行（待复核 #8）。
 
 ---
 
@@ -129,7 +129,7 @@
 
 - 所有依赖必须可从**公开 Maven 仓库**拉取，不依赖私有凭据、内网源或本机 Maven 仓库；**不要使用 `mavenLocal()`**。【官方明文】[提交要求](https://developer-cn.picoxr.com/document/distribute/pico-vibelab-requirements/)
 - Android Spatial 工程的仓库基线（官方 CLI/模板自检口径）：`google()`、`mavenCentral()`、`gradlePluginPortal()`，以及 PICO SDK 的 **`https://artifact.bytedance.com/repository/Volcengine`**（原文：「PICO Spatial SDK 依赖从公开仓库 https://artifact.bytedance.com/repository/Volcengine 拉取，保持 PICO CLI 模板默认配置即可」）。【官方明文】同上；同页 Unity Agent Prompt 2.6「仓库只允许 `google()`、`mavenCentral()`、`gradlePluginPortal()` 与工程内 `flatDir`；出现私有仓库或需凭据的地址 → 停止」。
-- 团队当前 PICO Spatial SDK 实践坐标：`com.pico.spatial:bom:6.3.4`（NetSight/GazeDrop/HoloVoice 清单 `spatial.sdk`）；使用实验 API 时 Manifest 需 `<meta-data android:name="pico.spatial.use_experimental_api" android:value="1" />`（SDK 6.3.4+ 强制）。[本地] 三份 `vibelab.yaml` 的 `spatial.sdk`；`/Users/ln/Developer/Personal/pico-space-pro-kit/docs/DISTRIBUTION_AND_STORE.md` 第 75 行。
+- 团队当前 PICO Spatial SDK 实践坐标：`com.pico.spatial:bom:6.3.4`（NetSight/GazeDrop/HoloVoice 清单 `spatial.sdk`）；使用实验 API 时 Manifest 需 `<meta-data android:name="pico.spatial.use_experimental_api" android:value="1" />`（SDK 6.3.4+ 强制）。[本地] 三份 `vibelab.yaml` 的 `spatial.sdk`；`~/Developer/Personal/pico-space-pro-kit/docs/DISTRIBUTION_AND_STORE.md` 第 75 行。
 - `settings.gradle.kts` 中 `RepositoriesMode.FAIL_ON_PROJECT_REPOS` 与上述仓库配置是模板默认形态（GazeDrop 实证）。[本地] `gazedrop-xr/android/settings.gradle.kts`。
 
 ### 3.3 Node 与构建时工具禁令
@@ -278,7 +278,7 @@ spatial:
   experimental_api: true           # SDK 6.3.4+ 对应 Manifest pico.spatial.use_experimental_api=1
 ```
 
-来源：[本地] `gazedrop-xr/android/vibelab.yaml` 第 49–60 行、`netsight-mr/android/vibelab.yaml` 第 45–51 行；容器 style 与 Manifest 映射见 `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/DISTRIBUTION_AND_STORE.md` 第 75 行。`form` 取值团队实践为 `planar`/`stage`（NetSight 三容器含 `NetSightMRStage` 为 mixed stage）。
+来源：[本地] `gazedrop-xr/android/vibelab.yaml` 第 49–60 行、`netsight-mr/android/vibelab.yaml` 第 45–51 行；容器 style 与 Manifest 映射见 `~/Developer/Personal/pico-space-pro-kit/docs/DISTRIBUTION_AND_STORE.md` 第 75 行。`form` 取值团队实践为 `planar`/`stage`（NetSight 三容器含 `NetSightMRStage` 为 mixed stage）。
 
 ### 4.7 合规 `vibelab.yaml` 最小模板（Starter 应对齐）
 
@@ -499,7 +499,7 @@ AI 工具使用规模或模型品牌不单独决定得分；高级空间能力�
 - **Vibe Lab 绑定义务（赛规 PDF 第 6–7 页逐字要点）**：得奖创作者需在 VibeLab 平台（规则注明「暂定名称，以正式上线名称为准」）**以真实信息注册账号并发布获奖作品**；在 PICO 通知期限内完成注册并按要求发布（包括但不限于完整发布作品、**保持作品可下载状态**、配合平台必要的内容标注或展示）；未按期注册/发布，或发布后**擅自删除、下架、隐藏**获奖作品的，PICO 有权要求创作者在收到退款通知之日起 **【15】个工作日内全额退还已发放奖励**；奖励未发放的可直接不予发放；同一作品仅参与一次评审、无法重复获奖。
 - 税务：PICO 依法代扣代缴个人所得税，需收集获奖创作者姓名 + 身份证号；多人团队每位开发者均需提供。
 - 授权：入选作品 PICO 及关联公司有权在其运营软件平台及推广场景发布、展示、传播、复制、改编及合理使用；授权免费、非独占、可转授权，期限自入选之日至著作权保护期届满，地域全球；尊重署名权。
-- **参赛标识前缀**：团队四份参赛 kit 与 `CONTESTS_AND_AWARDS.md` 一致要求「经 Vibe Lab 提交参赛的作品须在规定位置带前缀 **`【PICO Space Program 参赛作品】`**」，GazeDrop kit 的中国区展示标题为 `【PICO Space Program 参赛作品】GazeDrop XR · ...`，NetSight/HoloVoice kit 头部写明「CN Vibe Lab Prefix / 中国区参赛标题前缀」。[本地] `/Users/ln/Developer/Personal/gazedrop-xr/docs/CONTEST_SUBMISSION_KIT.md` 第 3 行；`/Users/ln/Developer/Personal/netsight-mr/docs/CONTEST_SUBMISSION_KIT.md` 第 3 行；`/Users/ln/Developer/Personal/holovoice-xr/docs/CONTEST_SUBMISSION_KIT.md` 第 3 行；`/Users/ln/Developer/Personal/pico-space-pro-kit/docs/CONTESTS_AND_AWARDS.md` 第 15、51 行；`creator-platforms.md` 第 95、353 行。**但本次下载的赛规 PDF 8 页全文与赛事首页 HTML 均未检出该前缀字符串** → 按「待复核 #1」处理：Starter 默认在 `app.description` 首行注入该前缀（与团队既定口径一致），提交前由本人在赛事报名/提交表单或当期 FAQ 核对位置（简介首行 vs 名称前缀；团队 SOP 明确「名称本身不加赛事前缀，前缀放简介首行」）。
+- **参赛标识前缀**：团队四份参赛 kit 与 `CONTESTS_AND_AWARDS.md` 一致要求「经 Vibe Lab 提交参赛的作品须在规定位置带前缀 **`【PICO Space Program 参赛作品】`**」，GazeDrop kit 的中国区展示标题为 `【PICO Space Program 参赛作品】GazeDrop XR · ...`，NetSight/HoloVoice kit 头部写明「CN Vibe Lab Prefix / 中国区参赛标题前缀」。[本地] `~/Developer/Personal/gazedrop-xr/docs/CONTEST_SUBMISSION_KIT.md` 第 3 行；`~/Developer/Personal/netsight-mr/docs/CONTEST_SUBMISSION_KIT.md` 第 3 行；`~/Developer/Personal/holovoice-xr/docs/CONTEST_SUBMISSION_KIT.md` 第 3 行；`~/Developer/Personal/pico-space-pro-kit/docs/CONTESTS_AND_AWARDS.md` 第 15、51 行；`creator-platforms.md` 第 95、353 行。**但本次下载的赛规 PDF 8 页全文与赛事首页 HTML 均未检出该前缀字符串** → 按「待复核 #1」处理：Starter 默认在 `app.description` 首行注入该前缀（与团队既定口径一致），提交前由本人在赛事报名/提交表单或当期 FAQ 核对位置（简介首行 vs 名称前缀；团队 SOP 明确「名称本身不加赛事前缀，前缀放简介首行」）。
 
 ---
 
@@ -567,16 +567,16 @@ python3 -I tools/vibelab_check.py [gradle-root] [--apk <apk>] [--json]
 
 ### 本机证据（绝对路径）
 
-- `/Users/ln/Developer/Personal/pico-space-pro-kit-claude/docs/research/claude-sweep/creator-platforms.md` —— §1.1 Vibe Lab 事实卡（26–95 行）、§2.2 踩坑清单（231–260 行）、§4.1 发布 Checklist（333–361 行）、§5 待验证（419–430 行）、§6 来源（434–458 行）。
-- `/Users/ln/Developer/Personal/pico-space-pro-kit-claude/docs/research/claude-sweep/pico-dev-account.md` —— 账号双区/实名/免费（13–16 行）、Vibe Lab 通道（138 行）、账号表（约 30–40 行）、来源表（189 行）。
-- `/Users/ln/Developer/Personal/pico-space-pro-kit-claude/docs/research/claude-sweep/pico-contests.md` —— Space Program 时间线/资格/前缀转述（71、87、97 行等）。
-- `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/DISTRIBUTION_AND_STORE.md` —— APK 门槛/16KB/R1001/CLI 流程（69–123 行）。
-- `/Users/ln/Developer/Personal/pico-space-pro-kit/docs/CONTESTS_AND_AWARDS.md` —— 前缀与素材清单（15、51、143 行）。
-- `/Users/ln/Developer/Personal/gazedrop-xr/android/vibelab.yaml` —— 最全团队清单模板（app/version/build/spatial 全字段）。
-- `/Users/ln/Developer/Personal/netsight-mr/android/vibelab.yaml` —— 清单模板基准（字段最全、三容器）。
-- `/Users/ln/Developer/Personal/holovoice-xr/android/vibelab.yaml` —— 长 description/notes 与扩展 features 实例（含非枚举 `microphone`）。
-- `/Users/ln/Developer/Personal/neon-coaster-xr/android/vibelab.yaml` —— `webxr_android_hybrid` + 自由标签反例。
-- `/Users/ln/Developer/Personal/gazedrop-xr/docs/CONTEST_SUBMISSION_KIT.md`、`/Users/ln/Developer/Personal/netsight-mr/docs/CONTEST_SUBMISSION_KIT.md`、`/Users/ln/Developer/Personal/holovoice-xr/docs/CONTEST_SUBMISSION_KIT.md` —— 参赛标题前缀、演示脚本、物料核验清单。
-- `/Users/ln/Developer/Personal/gazedrop-xr/android/gradle/wrapper/gradle-wrapper.properties`、`.../gradle/libs.versions.toml`、`.../app/build.gradle.kts`、`.../settings.gradle.kts` —— 工具链与仓库配置实证。
+- `~/Developer/Personal/pico-space-pro-kit-claude/docs/research/claude-sweep/creator-platforms.md` —— §1.1 Vibe Lab 事实卡（26–95 行）、§2.2 踩坑清单（231–260 行）、§4.1 发布 Checklist（333–361 行）、§5 待验证（419–430 行）、§6 来源（434–458 行）。
+- `~/Developer/Personal/pico-space-pro-kit-claude/docs/research/claude-sweep/pico-dev-account.md` —— 账号双区/实名/免费（13–16 行）、Vibe Lab 通道（138 行）、账号表（约 30–40 行）、来源表（189 行）。
+- `~/Developer/Personal/pico-space-pro-kit-claude/docs/research/claude-sweep/pico-contests.md` —— Space Program 时间线/资格/前缀转述（71、87、97 行等）。
+- `~/Developer/Personal/pico-space-pro-kit/docs/DISTRIBUTION_AND_STORE.md` —— APK 门槛/16KB/R1001/CLI 流程（69–123 行）。
+- `~/Developer/Personal/pico-space-pro-kit/docs/CONTESTS_AND_AWARDS.md` —— 前缀与素材清单（15、51、143 行）。
+- `~/Developer/Personal/gazedrop-xr/android/vibelab.yaml` —— 最全团队清单模板（app/version/build/spatial 全字段）。
+- `~/Developer/Personal/netsight-mr/android/vibelab.yaml` —— 清单模板基准（字段最全、三容器）。
+- `~/Developer/Personal/holovoice-xr/android/vibelab.yaml` —— 长 description/notes 与扩展 features 实例（含非枚举 `microphone`）。
+- `~/Developer/Personal/neon-coaster-xr/android/vibelab.yaml` —— `webxr_android_hybrid` + 自由标签反例。
+- `~/Developer/Personal/gazedrop-xr/docs/CONTEST_SUBMISSION_KIT.md`、`~/Developer/Personal/netsight-mr/docs/CONTEST_SUBMISSION_KIT.md`、`~/Developer/Personal/holovoice-xr/docs/CONTEST_SUBMISSION_KIT.md` —— 参赛标题前缀、演示脚本、物料核验清单。
+- `~/Developer/Personal/gazedrop-xr/android/gradle/wrapper/gradle-wrapper.properties`、`.../gradle/libs.versions.toml`、`.../app/build.gradle.kts`、`.../settings.gradle.kts` —— 工具链与仓库配置实证。
 
 > 抓取解析方法备注：官方文档站为 Next.js（RSC flight + Quill/Arco 文档 JSON），普通正文抽取不全；本次用 `curl` 取 HTML 后解码 `self.__next_f.push` flight、定位 `docData` JSON 并遍历 Quill Delta `ops[].insert` 与表格单元格得到逐字文本；PDF 用 pypdf 提取 8 页；npm 包解包后只读检索（未执行包内代码）。

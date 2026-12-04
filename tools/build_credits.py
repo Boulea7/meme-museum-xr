@@ -7,8 +7,11 @@ optional bilingual/category metadata). Run: python3 -I tools/build_credits.py
 """
 import json
 import os
+from pathlib import Path
 
-PROJ = "/Users/ln/Developer/Personal/meme-museum-xr"
+# Repository root is the parent of this script's directory (tools/), so the
+# script works from any checkout location. MEME_MUSEUM_ROOT overrides it.
+PROJ = os.environ.get("MEME_MUSEUM_ROOT") or str(Path(__file__).resolve().parents[1])
 TOOLS = os.path.join(PROJ, "tools")
 OUT = os.path.join(PROJ, "web", "art", "CREDITS.json")
 
