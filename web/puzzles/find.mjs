@@ -13,7 +13,7 @@ import { DWELL, PUZZLE } from '../config.mjs';
 import {
   vandalSize, paintVandal, loadPaintingImage,
 } from '../vandal.mjs';
-import { el, dwellRingSvg, starBurst, fitCanvasToSurface } from './view-util.mjs';
+import { el, dwellRingSvg, starBurst, fitCanvasToSurface, createTimerBag } from './view-util.mjs';
 
 // --- Pure geometry ----------------------------------------------------------
 
@@ -136,6 +136,7 @@ export function createFindView({
   wrap.appendChild(overlay);
 
   const markers = new Map();
+  const timers = createTimerBag();
   let activeMarker = null;
   let completed = false;
   let completeTimer = null;
@@ -152,7 +153,7 @@ export function createFindView({
   }
 
   function burstAt(markerEl) {
-    starBurst(markerEl, { count: 9 });
+    starBurst(markerEl, { count: 9, timers });
   }
 
   function markCaught(id, { viaDwell = false } = {}) {
@@ -181,8 +182,8 @@ export function createFindView({
     updateCounter();
     if (logic.progress.found === logic.total && !completed) {
       completed = true;
-      clearTimeout(completeTimer);
-      completeTimer = setTimeout(() => onComplete?.(view), reducedMotion ? 120 : PUZZLE.find.collectAnimMs + 120);
+      timers.cancel(completeTimer);
+      completeTimer = timers.later(() => onComplete?.(view), reducedMotion ? 120 : PUZZLE.find.collectAnimMs + 120);
     }
     void viaDwell;
   }
@@ -232,7 +233,7 @@ export function createFindView({
     // Guided strong pulse for the opening targets (not scored as hints).
     if (target.guided && !logic.isFound(target.id)) {
       marker.classList.add('guided');
-      setTimeout(() => marker.classList.remove('guided'), 12000);
+      timers.later(() => marker.classList.remove('guided'), 12000);
     }
     if (logic.isFound(target.id)) {
       marker.classList.add('caught');
@@ -250,7 +251,7 @@ export function createFindView({
       'aria-hidden': 'true',
     });
     wrap.appendChild(ripple);
-    setTimeout(() => ripple.remove(), 620);
+    timers.later(() => ripple.remove(), 620);
     onActivity?.();
   });
 
@@ -274,7 +275,7 @@ export function createFindView({
         void marker.offsetWidth;
         marker.classList.add('hint-pulse');
         if (level >= 2) marker.classList.add('hint-strong');
-        setTimeout(() => marker.classList.remove('hint-pulse', 'hint-strong'), PUZZLE.sequence.hintPulseMs + 300);
+        timers.later(() => marker.classList.remove('hint-pulse', 'hint-strong'), PUZZLE.sequence.hintPulseMs + 300);
       }
       return { id: target.id, u: target.u, v: target.v };
     },
@@ -301,7 +302,7 @@ export function createFindView({
       return ids;
     },
     destroy() {
-      clearTimeout(completeTimer);
+      timers.clearAll();
       fit.disconnect();
       wrap.remove();
     },

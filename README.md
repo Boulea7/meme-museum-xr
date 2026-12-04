@@ -109,7 +109,13 @@ npm test
 # 等价于：node --test test/*.test.mjs   （需要 Node.js >= 20）
 ```
 
-当前 **109 个 Web 测试全部通过**（`node --test test/*.test.mjs`，Node ≥ 20；
+连续 30 分钟头显浸泡的人工协议、风险→代码位置对照表与自动化浸泡结果见
+[docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md)；其中
+`test/soak-simulation.test.mjs` 用固定种子与假时钟在 Node 内驱动 45 个模拟分钟
+（纯核心 2700 tick + 完整 app/mini-DOM 控制器约 56 虚拟分钟），断言无异常、
+状态不变量、所有集合上限、存档往返相等与定时器清空，驱动墙钟 < 0.2 s。
+
+当前 **117 个 Web 测试全部通过**（`node --test test/*.test.mjs`，Node ≥ 20；
 数量随用例增长，以 `npm test` 输出为准），覆盖：存档 schema / 迁移 / 损坏备份、
 i18n 键 parity（zh/en 各 233 键）与 zh-CN 默认、dwell 状态机、三类谜题核心（椭圆命中与 600 ms  dwell、洗牌可解性与吸附、
 序列顺序与错误记录）、碎片坐标约定（板边单位 vs 格子锚点）与 `artW` 半径、程序化涂鸦
@@ -117,11 +123,15 @@ i18n 键 parity（zh/en 各 233 键）与 zh-CN 默认、dwell 状态机、三�
 以及 `web/host.mjs` 的桥特性检测、locale 归一化、宿主存储适配器与 `hostVibrate` 钳制
 （含与 `state.mjs` 存档/清档的往返集成）；本轮新增 `web/download.mjs` 的 data-URL
 宿主下载协议与成功/失败回调、引导指针实测定位与第二目标跟随、语言切换后谜题计数
-刷新（zh→en DOM 断言）、60 px 热区与 `--hit` / `--text-scale` 样式契约等用例。
-Android 侧另有 **24 个 Kotlin JVM 单测**（无 Robolectric）：
+刷新（zh→en DOM 断言）、60 px 热区与 `--hit` / `--text-scale` 样式契约等用例；
+稳定性专项新增 45 分钟确定性浸泡（`test/soak-simulation.test.mjs`，两层）、
+谜题视图定时器袋清理（`test/timer-bag.test.mjs`，4 用例）与存档边界谜题数组
+封顶/过滤（`test/state.test.mjs` 新增 2 用例）。
+Android 侧另有 **26 个 Kotlin JVM 单测**（无 Robolectric）：
 `bridge/MemeMuseumHostBridgeTest`（14 个，key 校验、128 字符边界、256 KiB 上限、
 100 ms 震动上限与故障兜底）、`bridge/HapticCuePolicyTest`（脉冲时长钳制）、
-`web/HostDownloadPolicyTest`（data-URL 解析、文件名消毒）与
+`web/HostDownloadPolicyTest`（data-URL 解析、文件名消毒）、
+`web/DownloadExecutorTest`（下载守护线程命名/守护属性与 shutdown 生命周期，2 个）与
 `platform/ManifestPermissionTest`（断言 `VIBRATE` 已声明且无 `INTERNET`）。
 Vibe Lab 自检器 `tools/test_vibelab_check.py` 自带 **44 个 Python unittest**；
 `tools/test_make_icon.py` 另有 **22 个图标几何与 CLI 用例（依赖 Pillow）**。
@@ -246,7 +256,8 @@ web/
   vendor/           # three.js r174 ESM（MIT）；three.module.min.js 与 three.core.min.js
                     # 是拆分构建，二者必须同时存在，切勿删除 core
   art/              # 六幅 PD 画作、CC0 环境 / 模型 / 音频；CREDITS.json 台账
-test/               # node:test 套件（109 个测试，含 host/download/stage-counter 契约）
+test/               # node:test 套件（117 个测试，含 45 分钟确定性浸泡 soak-simulation、
+                    # timer-bag、host/download/stage-counter 契约）
 app/                # Android Spatial 宿主（Kotlin + Compose）
   build.gradle.kts  #   工具链 + syncWebAssets（构建时把 web/ 同步进 assets）
   src/main/kotlin/io/github/boulea7/mememuseum/
@@ -255,20 +266,22 @@ app/                # Android Spatial 宿主（Kotlin + Compose）
     platform/SpatialApplication.kt
     web/MemeMuseumWebView.kt     # WebViewAssetLoader + 安全策略 + Spatial 可见性兜底 + 下载监听
     web/HostDownloadListener.kt  # MediaStore.Downloads 写入 + __mmDownloadResult 回调
+    web/DownloadExecutor.kt      # 下载守护单线程执行器（面板销毁时 shutdown）
     web/HostDownloadPolicy.kt    # data-URL 解析 / 文件名消毒（纯策略，JVM 单测）
     bridge/BridgePolicy.kt       # key 前缀 / 256KiB / 100ms 纯策略（JVM 单测）
     bridge/MemeMuseumHostBridge.kt  # @JavascriptInterface 四方法
     bridge/HapticCuePolicy.kt    # 震动时长→level/frequency/duration 纯策略
     bridge/SpatialControllerHapticDriver.kt  # PICO LocalHandControllerHaptic + Vibrator 兜底
     bridge/AndroidHostServices.kt   # SharedPreferences / Vibrator / Locale
-  src/test/.../            # 24 个 Kotlin JVM 单测（bridge/web/platform）
+  src/test/.../            # 26 个 Kotlin JVM 单测（bridge/web/platform）
 vibelab.yaml        # Vibe Lab / pico-release-cli 清单（app/version/build/spatial）
 PRIVACY.md          # 中英双语隐私政策（离线 / 无 INTERNET / 仅 VIBRATE）
 tools/              # 素材采集 / 处理 / 台账脚本；vibelab_check.py v1.2.0 + vibelab_rules.json
                     # + test_vibelab_check.py（44 个自测）+ test_make_icon.py（22 个，需 Pillow），
                     # discover 合计 66 个；rename_package.py / make_*
 store/              # Vibe Lab 物料：原创图标 / 海报 / 方形图 + 7 张真实玩法详情截图
-docs/               # GDD.md（设计基线）、TECH_NOTES.md、VIBELAB_RULES.md、media/（QA 截图）
+docs/               # GDD.md（设计基线）、TECH_NOTES.md、VIBELAB_RULES.md、
+                    # SOAK_CHECKLIST.md（30 分钟头显浸泡协议 + 风险对照表 + 模拟结果）、media/（QA 截图）
 ```
 
 ## 素材与许可
@@ -303,14 +316,19 @@ docs/               # GDD.md（设计基线）、TECH_NOTES.md、VIBELAB_RULES.m
   钳制震动（生产优先 PICO `LocalHandControllerHaptic`，系统 Vibrator 兜底，已声明
   `VIBRATE`），返回与菜单键映射 `__mmPause` 并转发前后台生命周期，文件导入 / 导出 /
   分享卡保存经 WebChromeClient 与 MediaStore 真实落盘；`assembleDebug testDebugUnitTest`
-  （24 个 Kotlin 测试）、`npm test`（109 个 Web 测试）、JDK17 `assembleRelease` 与
-  `tools/vibelab_check.py`（v1.2.0，0 WARN）均通过；`store/` 图标 / 海报 / 7 张详情图
+  （26 个 Kotlin 测试）、`npm test`（117 个 Web 测试，含 45 模拟分钟确定性浸泡）、
+  JDK21 `assembleDebug` 与 JDK17 `assembleRelease`、`tools/vibelab_check.py`
+  （v1.2.0，0 WARN）均通过；`store/` 图标 / 海报 / 7 张详情图
   已全部换成本作原创素材与真实截图，`PRIVACY.md` 与应用内隐私入口齐备。剩余的真机 / ADB
-  验收（用户正在使用头显，本任务不执行任何 adb；含手柄马达与安装运行）与 GitHub
+  验收（用户正在使用头显，本任务不执行任何 adb；含按 [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md)
+  执行的 30 分钟头显浸泡、手柄马达与安装运行）与 GitHub
   建仓 / Commit 推送是单独授权的后续步骤（本任务只本地提交，不 push）。
 - **M4 性能与稳定**：墙面大图纹理降采样与共享解码、压缩纹理、光照预算（本轮已把常驻
-  17 盏灯收敛为活动画站 2 盏聚光、非活动站灯光与铭牌隐藏）、自适应分辨率、30 分钟
-  自动修复浸泡测试与真机 72 fps 验收。
+  17 盏灯收敛为活动画站 2 盏聚光、非活动站灯光与铭牌隐藏）、自适应分辨率；稳定性侧
+  已落地 45 模拟分钟 Node 确定性浸泡（`test/soak-simulation.test.mjs`）、视图定时器袋
+  与存档边界封顶、下载执行器 shutdown 及对应单测，并给出中文 30 分钟头显浸泡协议
+  [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md)；真机 30 分钟无崩溃与 72 fps
+  验收仍待所有者在头显上执行。
 - **字体与引导打磨**：自托管 Noto Serif SC / 思源宋体子集 woff2（当前中文衬线走系统
   Songti / Noto 回退）；按 `docs/GDD.md` §3.2 补完整的首 60 秒引导编排；把 Chrome
   CDP 冒烟脚本沉淀为仓库内的 DOM 冒烟测试。
@@ -318,7 +336,8 @@ docs/               # GDD.md（设计基线）、TECH_NOTES.md、VIBELAB_RULES.m
   UGC、真人配音与云存档）。
 
 设计与验收基线见 [`docs/GDD.md`](docs/GDD.md)，技术笔记见
-[`docs/TECH_NOTES.md`](docs/TECH_NOTES.md)，历史 QA 截图见 [`docs/media/`](docs/media/)。
+[`docs/TECH_NOTES.md`](docs/TECH_NOTES.md)，30 分钟头显浸泡协议与风险对照见
+[`docs/SOAK_CHECKLIST.md`](docs/SOAK_CHECKLIST.md)，历史 QA 截图见 [`docs/media/`](docs/media/)。
 
 ---
 
@@ -339,15 +358,19 @@ corrupt-save backup); zh-CN is the default language with full en-US parity
 (`?lang=en` / `?lang=zh`).
 
 Run it with `python3 -m http.server 8080 --bind 127.0.0.1 --directory web` and
-open <http://127.0.0.1:8080/> (or `npm run serve`). Tests: `npm test` — 109
+open <http://127.0.0.1:8080/> (or `npm run serve`). Tests: `npm test` — 117
 `node:test` cases covering the DOM-free logic cores, i18n parity (233 keys per
 locale), save schema, download protocol, guide geometry, counter language refresh
-and the 60 px hit-area / text-scale CSS contract, plus 24 Kotlin JVM tests for
-the bridge policy, haptic cue mapping, download parsing and the manifest
-permission assertion, 44 Python unittest cases for the Vibe Lab checker and 22
-Pillow-based icon-pipeline cases (66 Python cases in total under
-`python3 -I -m unittest discover -s tools` with Pillow; the 22 icon cases skip
-without Pillow).
+and the 60 px hit-area / text-scale CSS contract, plus a deterministic 45-minute
+soak simulation (`test/soak-simulation.test.mjs`: seeded clock, session/pause/language
+cycles, persistence round-trips, bounded collections and timer cleanup) and a timer-bag
+unit suite; 26 Kotlin JVM tests cover the bridge policy, haptic cue mapping, download
+parsing, the download executor lifecycle and the manifest permission assertion; 44
+Python unittest cases for the Vibe Lab checker and 22 Pillow-based icon-pipeline cases
+(66 Python cases in total under `python3 -I -m unittest discover -s tools` with Pillow;
+the 22 icon cases skip without Pillow). The Chinese 30-minute headset soak protocol and
+risk map live in `docs/SOAK_CHECKLIST.md` (the on-device run is the owner's manual
+acceptance; no adb was run by the automation).
 Code is MIT ([LICENSE](LICENSE)); three.js is MIT
 under `web/vendor/` (both `three.module.min.js` and `three.core.min.js` are
 required); paintings are Public Domain / PD-Art scans and environment/audio assets

@@ -165,6 +165,59 @@ test('parseSave sanitises unknown painting ids and out-of-range stars', () => {
   assert.equal(s.certificates[0].stars, 3);
 });
 
+test('parseSave bounds and filters puzzle progress arrays at the save boundary', () => {
+  // A hand-edited / partially corrupt save must not grow HUD counters or dot
+  // rows without bound: unknown ids are dropped, duplicates removed and the
+  // length capped at the catalog target count.
+  const bloated = JSON.stringify({
+    schemaVersion: 1,
+    paintings: {
+      p1: {
+        status: 'inProgress',
+        puzzleState: {
+          kind: 'find',
+          found: ['p1-big', 'p1-big', 'p1-m1', 'ghost-id', 'p1-m2', 'p1-m3', 'p1-m4', 'extra-1', 'extra-2'],
+        },
+      },
+      p2: {
+        status: 'inProgress',
+        puzzleState: { kind: 'sequence', step: 99, lit: ['S1', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'nope'] },
+      },
+      p3: {
+        status: 'inProgress',
+        puzzleState: {
+          kind: 'tiles',
+          lockedTiles: ['t0', 't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9'],
+          placements: { t0: { col: 1, row: 2 }, bad: { col: 'x', row: 0 }, t1: { col: 0, row: 0 } },
+        },
+      },
+    },
+  });
+  const s = parseSave(bloated);
+  assert.deepEqual(s.paintings.p1.puzzleState.found,
+    ['p1-big', 'p1-m1', 'p1-m2', 'p1-m3', 'p1-m4']);
+  assert.equal(s.paintings.p1.puzzleState.found.length, PAINTINGS[0].targets);
+  assert.equal(s.paintings.p2.puzzleState.step, PAINTINGS[1].targets); // clamped to 5
+  assert.deepEqual(s.paintings.p2.puzzleState.lit, ['S1', 'S2', 'S3', 'S4', 'S5']);
+  assert.equal(s.paintings.p3.puzzleState.lockedTiles.length, PAINTINGS[2].targets); // capped at 6
+  assert.deepEqual(s.paintings.p3.puzzleState.lockedTiles, ['t0', 't1', 't2', 't3', 't4', 't5']);
+  assert.deepEqual(s.paintings.p3.puzzleState.placements, {
+    t0: { col: 1, row: 2 },
+    t1: { col: 0, row: 0 },
+  });
+});
+
+test('parseSave keeps every well-formed reducer-produced puzzle state round-trip equal', () => {
+  let s = createInitialState({ now: NOW });
+  s = patchPuzzleState(s, 'p1', { found: ['p1-big', 'p1-m1'] });
+  s = patchPuzzleState(s, 'p2', { step: 3, lit: ['S1', 'S2', 'S3'] });
+  s = patchPuzzleState(s, 'p5', { lockedTiles: ['t0', 't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'], placements: {} });
+  const reparsed = parseSave(serializeSave(s));
+  assert.deepEqual(reparsed.paintings.p1.puzzleState, s.paintings.p1.puzzleState);
+  assert.deepEqual(reparsed.paintings.p2.puzzleState, s.paintings.p2.puzzleState);
+  assert.deepEqual(reparsed.paintings.p5.puzzleState, s.paintings.p5.puzzleState);
+});
+
 test('clearSave removes the key and hasProgress reflects progress', () => {
   const storage = memoryStorage({ [SAVE_KEY]: '{}' });
   assert.equal(clearSave(storage), true);

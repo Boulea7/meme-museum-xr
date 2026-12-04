@@ -10,7 +10,7 @@ import { createSequenceState, pressSequence, sequenceProgress } from '../puzzle.
 import { createDwell } from '../dwell.mjs';
 import { DWELL, PUZZLE } from '../config.mjs';
 import { vandalSize, paintVandal, loadPaintingImage } from '../vandal.mjs';
-import { el, dwellRingSvg, fitCanvasToSurface } from './view-util.mjs';
+import { el, dwellRingSvg, fitCanvasToSurface, createTimerBag } from './view-util.mjs';
 
 // --- Pure logic -------------------------------------------------------------
 
@@ -125,6 +125,7 @@ export function createSequenceView({
   }
 
   const markers = new Map();
+  const timers = createTimerBag();
   let activeMarker = null;
   let completed = false;
   let completeTimer = null;
@@ -157,7 +158,7 @@ export function createSequenceView({
       void marker.offsetWidth;
       marker.classList.add('hint-pulse');
       if (level >= 2) marker.classList.add('hint-strong');
-      setTimeout(() => marker.classList.remove('hint-pulse', 'hint-strong'), PUZZLE.sequence.hintPulseMs + 300);
+      timers.later(() => marker.classList.remove('hint-pulse', 'hint-strong'), PUZZLE.sequence.hintPulseMs + 300);
     }
     return { id: next.id, u: next.u, v: next.v };
   }
@@ -178,7 +179,7 @@ export function createSequenceView({
     marker.style.setProperty('--glow', String(entry.glow ?? 0.8));
     const orb = marker.querySelector('.light-orb');
     orb?.classList.add('pop');
-    setTimeout(() => orb?.classList.remove('pop'), 380);
+    timers.later(() => orb?.classList.remove('pop'), 380);
     // Reveal the next guide segment.
     revealPath.style.strokeDashoffset = String(100 - (logic.step / logic.total) * 100);
     updateNextCue();
@@ -190,7 +191,7 @@ export function createSequenceView({
     marker.classList.remove('wrong');
     void marker.offsetWidth;
     marker.classList.add('wrong');
-    setTimeout(() => marker.classList.remove('wrong'), PUZZLE.sequence.wrongShakeMs + 40);
+    timers.later(() => marker.classList.remove('wrong'), PUZZLE.sequence.wrongShakeMs + 40);
   }
 
   function handlePress(id, { viaDwell = false } = {}) {
@@ -209,8 +210,8 @@ export function createSequenceView({
       updateCounter();
       if (r.complete && !completed) {
         completed = true;
-        clearTimeout(completeTimer);
-        completeTimer = setTimeout(() => onComplete?.(view), reducedMotion ? 120 : PUZZLE.sequence.correctLightMs + 260);
+        timers.cancel(completeTimer);
+        completeTimer = timers.later(() => onComplete?.(view), reducedMotion ? 120 : PUZZLE.sequence.correctLightMs + 260);
       }
     } else {
       wrongStreak += 1;
@@ -294,11 +295,11 @@ export function createSequenceView({
       logic.solveOrder();
       for (const entry of logic.entries) if (logic.isLit(entry.id)) lightMarker(entry.id, entry);
       completed = true;
-      setTimeout(() => onComplete?.(view), 200);
+      timers.later(() => onComplete?.(view), 200);
       return logic.state.lit;
     },
     destroy() {
-      clearTimeout(completeTimer);
+      timers.clearAll();
       fit.disconnect();
       wrap.remove();
     },

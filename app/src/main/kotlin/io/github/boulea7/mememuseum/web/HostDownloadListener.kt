@@ -8,7 +8,6 @@ import android.provider.MediaStore
 import android.webkit.DownloadListener
 import android.webkit.WebView
 import org.json.JSONObject
-import java.util.concurrent.Executors
 
 /**
  * Persists the web core's host-routed downloads into
@@ -20,8 +19,9 @@ import java.util.concurrent.Executors
  * listener evaluates `window.__mmDownloadResult({token, ok, name, error})` so
  * the page shows its "saved" confirmation only after the bytes are on disk.
  *
- * Downloads run on a single daemon executor so the WebView/UI thread is never
- * blocked by disk I/O.
+ * Downloads run on a single daemon [DownloadExecutor] so the WebView/UI thread
+ * is never blocked by disk I/O. [shutdown] is called when the hosting WebView
+ * is disposed (see MemeMuseumWebView).
  */
 class HostDownloadListener(
     private val webView: WebView,
@@ -29,8 +29,11 @@ class HostDownloadListener(
 ) : DownloadListener {
 
     private val appContext: Context = context.applicationContext
-    private val executor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "mm-host-download").apply { isDaemon = true }
+    private val executor = DownloadExecutor()
+
+    /** Release the background worker; safe to call once at WebView teardown. */
+    fun shutdown() {
+        executor.shutdown()
     }
 
     override fun onDownloadStart(
@@ -41,7 +44,7 @@ class HostDownloadListener(
         contentLength: Long,
     ) {
         val download = HostDownloadPolicy.parseDataUrl(url) ?: return
-        executor.execute {
+        executor.submit {
             val failure = runCatching { writeToDownloads(download) }.exceptionOrNull()
             val payload = JSONObject()
                 .put("token", download.token ?: JSONObject.NULL)

@@ -13,7 +13,7 @@ import {
 } from '../puzzle.mjs';
 import { PUZZLE } from '../config.mjs';
 import { vandalSize, createVandalCanvas, paintVandal, loadPaintingImage } from '../vandal.mjs';
-import { el } from './view-util.mjs';
+import { el, createTimerBag } from './view-util.mjs';
 
 // --- Pure logic -------------------------------------------------------------
 
@@ -136,6 +136,7 @@ export function createTilesView({
   const cellAr = (painting.art.w / cols) / (painting.art.h / rows);
   let state = createTilePuzzle(painting, { lockedTiles: initialLocked, seed: 20261204 });
   const wrongStreak = new Map();
+  const timers = createTimerBag();
   let completed = false;
   let completeTimer = null;
   let drag = null;
@@ -427,15 +428,15 @@ export function createTilesView({
       onActivity?.();
       onPatch?.({ lockedTiles: [...state.lockedTiles] });
       updateCounter();
-      setTimeout(() => {
+      timers.later(() => {
         d.ghost?.remove();
         const piece = pieceEls.get(d.tileId);
         if (piece) placeLocked(piece, d.tileId);
         drag = null;
         if (result.complete && !completed) {
           completed = true;
-          clearTimeout(completeTimer);
-          completeTimer = setTimeout(() => onComplete?.(view), reducedMotion ? 150 : PUZZLE.tiles.snapAnimMs + 420);
+          timers.cancel(completeTimer);
+          completeTimer = timers.later(() => onComplete?.(view), reducedMotion ? 150 : PUZZLE.tiles.snapAnimMs + 420);
         }
       }, PUZZLE.tiles.snapAnimMs + 30);
     } else {
@@ -535,8 +536,8 @@ export function createTilesView({
       placeLocked(piece, tileId);
       if (result.complete && !completed) {
         completed = true;
-        clearTimeout(completeTimer);
-        completeTimer = setTimeout(() => onComplete?.(view), reducedMotion ? 150 : PUZZLE.tiles.snapAnimMs + 420);
+        timers.cancel(completeTimer);
+        completeTimer = timers.later(() => onComplete?.(view), reducedMotion ? 150 : PUZZLE.tiles.snapAnimMs + 420);
       }
     } else {
       state = {
@@ -563,12 +564,12 @@ export function createTilesView({
       void slot.offsetWidth;
       slot.classList.add('hint-flash');
       if (strong || level >= 2) slot.classList.add('hint-strong');
-      setTimeout(() => slot.classList.remove('hint-flash', 'hint-strong'), 1500);
+      timers.later(() => slot.classList.remove('hint-flash', 'hint-strong'), 1500);
     }
     const piece = pieceEls.get(target.tileId);
     if (piece) {
       piece.classList.add('piece-hint');
-      setTimeout(() => piece.classList.remove('piece-hint'), 1500);
+      timers.later(() => piece.classList.remove('piece-hint'), 1500);
     }
     return { tileId: target.tileId, col: target.home.col, row: target.home.row };
   }
@@ -604,11 +605,11 @@ export function createTilesView({
       state = solveTiles(state);
       renderAll();
       completed = true;
-      setTimeout(() => onComplete?.(view), 200);
+      timers.later(() => onComplete?.(view), 200);
       return [...state.lockedTiles];
     },
     destroy() {
-      clearTimeout(completeTimer);
+      timers.clearAll();
       ro.disconnect();
       window.removeEventListener('pointermove', onDragMove);
       wrap.remove();

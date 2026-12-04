@@ -252,6 +252,12 @@ class MiniElement {
     // app's boot try/catch falls back to the DOM renderer path.
     return null;
   }
+  // Canvas encoding is not implemented in the stub; return a fixed 1x1 PNG
+  // data URL so view construction that derives crop URLs (tiles.mjs) does not
+  // throw in headless tests. Pixels are never decoded by the stub.
+  toDataURL() {
+    return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  }
   focus() {}
   blur() {}
 

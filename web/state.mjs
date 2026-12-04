@@ -259,6 +259,57 @@ export function serializeSave(state) {
   return JSON.stringify(state);
 }
 
+// Keep string-id arrays unique and (optionally) restricted to a known catalog
+// vocabulary. The live puzzle cores already filter/clamp; this is the
+// persistence boundary for imported or hand-edited saves so a bloated
+// puzzleState cannot grow HUD counters or dot rows without bound.
+function uniqueStringIds(values, allowed) {
+  const out = [];
+  const seen = new Set();
+  for (const v of Array.isArray(values) ? values : []) {
+    if (typeof v !== 'string') continue;
+    if (allowed && !allowed.has(v)) continue;
+    if (seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+  }
+  return out;
+}
+
+// Rebuild one painting's puzzleState from untrusted save data with the same
+// bounded shape freshPainting() creates for the catalog kind.
+function sanitizePuzzleState(painting, src) {
+  const base = initialPuzzleState(painting.kind);
+  if (!src || typeof src !== 'object') return base;
+  if (painting.kind === 'find') {
+    const allowed = new Set((painting.find ?? []).map((t) => t.id));
+    return { kind: 'find', found: uniqueStringIds(src.found, allowed).slice(0, painting.targets) };
+  }
+  if (painting.kind === 'sequence') {
+    const allowed = new Set((painting.sequence ?? []).map((s) => s.id));
+    const lit = uniqueStringIds(src.lit, allowed).slice(0, painting.targets);
+    const step = Number.isInteger(src.step)
+      ? Math.max(0, Math.min(painting.targets, src.step))
+      : lit.length;
+    return { kind: 'sequence', step, lit };
+  }
+  // Tiles ids are the grid-generated t0..t(N-1) vocabulary; the catalog
+  // target count (6 for p3, 9 for p5) is the hard cap.
+  const lockedTiles = uniqueStringIds(src.lockedTiles, null).slice(0, painting.targets);
+  const placements = {};
+  if (src.placements && typeof src.placements === 'object' && !Array.isArray(src.placements)) {
+    for (const [key, pos] of Object.entries(src.placements)) {
+      if (Object.keys(placements).length >= painting.targets) break;
+      const col = Number(pos?.col);
+      const row = Number(pos?.row);
+      if (typeof key === 'string' && Number.isFinite(col) && Number.isFinite(row)) {
+        placements[key] = { col, row };
+      }
+    }
+  }
+  return { kind: 'tiles', lockedTiles, placements };
+}
+
 // Any bad JSON, wrong schema or oversized payload yields a fresh state.
 export function parseSave(raw, options = {}) {
   const fallback = createInitialState(options);
@@ -291,9 +342,7 @@ export function parseSave(raw, options = {}) {
     if (typeof src.lastDurationMs === 'number' && src.lastDurationMs >= 0) dst.lastDurationMs = src.lastDurationMs;
     if (typeof src.restoredAt === 'string') dst.restoredAt = src.restoredAt;
     if (typeof src.certificateId === 'string') dst.certificateId = src.certificateId;
-    if (src.puzzleState && typeof src.puzzleState === 'object') {
-      dst.puzzleState = { ...dst.puzzleState, ...src.puzzleState };
-    }
+    dst.puzzleState = sanitizePuzzleState(p, src.puzzleState);
   }
 
   if (Array.isArray(v.certificates)) {

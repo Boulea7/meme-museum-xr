@@ -127,11 +127,16 @@ fun MemeMuseumWebView(
     }
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var downloadListenerRef by remember { mutableStateOf<HostDownloadListener?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
             val view = webViewRef
             onWebViewReady(null)
+            // Stop the single download worker before/with the WebView teardown so
+            // a recomposition/recreation cannot leak an idle daemon thread.
+            runCatching { downloadListenerRef?.shutdown() }
+            downloadListenerRef = null
             if (view != null) {
                 try {
                     view.stopLoading()
@@ -228,7 +233,10 @@ fun MemeMuseumWebView(
                 // File export / share-card save: the web core routes host
                 // downloads as data: URLs; the listener writes them to
                 // MediaStore.Downloads/MemeMuseum and reports back to the page.
-                setDownloadListener(HostDownloadListener(this, viewContext))
+                HostDownloadListener(this, viewContext).also { listener ->
+                    setDownloadListener(listener)
+                    downloadListenerRef = listener
+                }
 
                 loadUrl(INDEX_URL)
                 webViewRef = this

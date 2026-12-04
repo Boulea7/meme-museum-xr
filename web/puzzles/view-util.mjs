@@ -39,8 +39,41 @@ export function dwellRingSvg() {
 
 export function clamp01(v) { return Math.max(0, Math.min(1, Number(v) || 0)); }
 
+// Track the one-shot timers owned by a puzzle view so destroy() can cancel
+// every pending callback (class toggles, ripple/particle removal, the
+// completion choke). Without this, repeatedly opening/closing stations during
+// a long session leaves timers firing into detached views (and a late snap
+// callback can even arm a completion on the newly mounted view). Timer
+// functions are injectable so the soak test can drive a deterministic clock.
+export function createTimerBag({
+  setTimeout: setTimer = (fn, ms) => globalThis.setTimeout(fn, ms),
+  clearTimeout: clearTimer = (id) => globalThis.clearTimeout(id),
+} = {}) {
+  const ids = new Set();
+  function later(fn, ms = 0) {
+    const id = setTimer(() => {
+      ids.delete(id);
+      fn();
+    }, ms);
+    ids.add(id);
+    return id;
+  }
+  function cancel(id) {
+    if (id == null) return;
+    clearTimer(id);
+    ids.delete(id);
+  }
+  function clearAll() {
+    for (const id of ids) clearTimer(id);
+    ids.clear();
+  }
+  return { later, cancel, clearAll, get pending() { return ids.size; } };
+}
+
 // Spawn a short-lived star burst at the centre of `host` (positioned element).
-export function starBurst(host, { count = 8, color = '#F5A623' } = {}) {
+// An optional timer bag owns the particle-removal timers so view teardown can
+// cancel them together with the rest of the view's timers.
+export function starBurst(host, { count = 8, color = '#F5A623', timers = null } = {}) {
   if (!host) return;
   for (let i = 0; i < count; i++) {
     const p = el('span', 'star-particle');
@@ -51,7 +84,9 @@ export function starBurst(host, { count = 8, color = '#F5A623' } = {}) {
     p.style.background = i % 3 === 0 ? '#FFD84D' : color;
     p.textContent = i % 2 === 0 ? '★' : '';
     host.appendChild(p);
-    setTimeout(() => p.remove(), 560);
+    const remove = () => p.remove();
+    if (timers?.later) timers.later(remove, 560);
+    else setTimeout(remove, 560);
   }
 }
 
