@@ -32,6 +32,7 @@ export function buildShareData(state, locale, t) {
     timeText: formatDuration(totalRestoredTimeMs(state), locale),
     dateText: formatDate(completedAt, locale),
     footer: t('share.footer'),
+    cta: t('share.cta'),
     paintings: PAINTINGS.map((p) => ({ id: p.id, thumb: p.thumb, name: t(p.certKey) })),
   };
 }
@@ -51,19 +52,32 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawCoverThumb(ctx, img, x, y, w, h, radius) {
+function drawContainThumb(ctx, img, x, y, w, h, radius) {
+  // Contain fit (not cover): portrait painting thumbnails such as the Mona
+  // Lisa (343x512) must stay whole inside the 270x184 cell — cover scaling
+  // cropped her head and hands (270x403 target). A warm paper base fills the
+  // letterbox bands; a blurred cover copy of the same art softens them.
   ctx.save();
   roundRectPath(ctx, x, y, w, h, radius);
   ctx.clip();
+  ctx.fillStyle = '#F1E7D3';
+  ctx.fillRect(x, y, w, h);
   if (img) {
     const iw = img.naturalWidth || img.width || w;
     const ih = img.naturalHeight || img.height || h;
-    const scale = Math.max(w / iw, h / ih);
-    const dw = iw * scale, dh = ih * scale;
+    if ('filter' in ctx) {
+      const coverScale = Math.max(w / iw, h / ih);
+      const bw = iw * coverScale;
+      const bh = ih * coverScale;
+      ctx.save();
+      ctx.filter = 'blur(14px)';
+      ctx.drawImage(img, x + (w - bw) / 2, y + (h - bh) / 2, bw, bh);
+      ctx.restore();
+    }
+    const scale = Math.min(w / iw, h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
     ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-  } else {
-    ctx.fillStyle = '#EADFC8';
-    ctx.fillRect(x, y, w, h);
   }
   ctx.restore();
   roundRectPath(ctx, x, y, w, h, radius);
@@ -107,21 +121,25 @@ export function drawShareCard(canvas, data, images = new Map()) {
   ctx.font = '700 64px "Noto Serif SC","Songti SC",Georgia,serif';
   ctx.fillText(data.title, SHARE_W / 2, 500, 940);
 
-  // Six painting thumbnails in a 3×2 grid.
-  const gridX = 110, gridY = 560, cellW = 270, cellH = 190, gapX = 30, gapY = 52;
+  // Six painting thumbnails in a 3×2 grid. Cells use contain fit so the
+  // portrait paintings (Mona Lisa 343x512) are never head-cropped. The
+  // vertical rhythm below is re-laid out for the added invite CTA:
+  // grid 556..968 (two 184 px rows + 44 gap), names at row bottom +22,
+  // stars 1042, count 1098, time/date 1148, CTA 1198, footer 1252.
+  const gridX = 110, gridY = 556, cellW = 270, cellH = 184, gapX = 30, gapY = 44;
   data.paintings.forEach((p, i) => {
     const col = i % 3, row = Math.floor(i / 3);
     const x = gridX + col * (cellW + gapX);
     const y = gridY + row * (cellH + gapY);
-    drawCoverThumb(ctx, images.get(p.id), x, y, cellW, cellH, 22);
+    drawContainThumb(ctx, images.get(p.id), x, y, cellW, cellH, 22);
     ctx.fillStyle = '#6B6256';
     ctx.font = '600 24px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
-    ctx.fillText(p.name, x + cellW / 2, y + cellH + 24, cellW + 40);
+    ctx.fillText(p.name, x + cellW / 2, y + cellH + 22, cellW + 40);
   });
 
   // Stars + stats. The 18-star row is sized to stay inside the gold frame
   // (first/last glyph extents within ~108..972 on the 1080-wide card).
-  const starY = 1078;
+  const starY = 1042;
   const starFont = 52;
   const starStep = 48;
   ctx.font = `700 ${starFont}px Georgia,serif`;
@@ -132,18 +150,27 @@ export function drawShareCard(canvas, data, images = new Map()) {
   }
   ctx.fillStyle = '#2E2A24';
   ctx.font = '600 32px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
-  ctx.fillText(`${data.stars} / ${data.maxStars}`, SHARE_W / 2, 1142);
+  ctx.fillText(`${data.stars} / ${data.maxStars}`, SHARE_W / 2, 1098);
   ctx.fillStyle = '#6B6256';
   ctx.font = '500 28px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
-  ctx.fillText(`${data.timeText} · ${data.dateText}`, SHARE_W / 2, 1196, 900);
+  ctx.fillText(`${data.timeText} · ${data.dateText}`, SHARE_W / 2, 1148, 900);
 
-  // Footer (kept above the inner gold rule at y≈1282).
-  ctx.fillStyle = '#8A7E6B';
+  // Invite CTA with the public repository URL (same URL as the poster footer
+  // and PRIVACY.md). Empty string (e.g. a stub locale) skips the line.
+  if (data.cta) {
+    ctx.fillStyle = '#1F6F6D';
+    ctx.font = '600 24px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
+    ctx.fillText(data.cta, SHARE_W / 2, 1198, 900);
+  }
+
+  // Footer: #6E6353 on the #F3E8D2 paper gradient is ~4.8:1 contrast
+  // (the old #8A7E6B was ~3.3:1 and failed small-text readability).
+  ctx.fillStyle = '#6E6353';
   ctx.font = '500 22px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
-  ctx.fillText(data.footer, SHARE_W / 2, 1266, 920);
+  ctx.fillText(data.footer, SHARE_W / 2, 1252, 920);
 
-  // Decorative tiny blob dots in corners.
-  for (const [cx, cy, r] of [[110, 1230, 24], [970, 1230, 24]]) {
+  // Decorative tiny blob dots in the lower corners, clear of the footer/CTA.
+  for (const [cx, cy, r] of [[110, 1232, 20], [970, 1232, 20]]) {
     ctx.fillStyle = '#FFD23F';
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
     ctx.fillStyle = '#33281C';

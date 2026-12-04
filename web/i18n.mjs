@@ -253,6 +253,7 @@ export const DICT = {
     'share.time': '累计修复用时 {time}',
     'share.date': '修复完成于 {date}',
     'share.footer': 'Meme Museum: Blob Restorer · MIT 代码 · 公有领域名画',
+    'share.cta': '来抽象名画馆，和黄团一起修复六幅名画 · github.com/Boulea7/meme-museum-xr',
   },
 
   'en-US': {
@@ -500,6 +501,7 @@ export const DICT = {
     'share.time': 'Total restoration time {time}',
     'share.date': 'Completed on {date}',
     'share.footer': 'Meme Museum: Blob Restorer · MIT code · Public-domain art',
+    'share.cta': 'Restore six masterpieces with Blob at Meme Museum · github.com/Boulea7/meme-museum-xr',
   },
 };
 

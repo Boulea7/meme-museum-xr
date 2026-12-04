@@ -775,6 +775,25 @@ async function frameFinale(ctx) {
     return { w: c.width, h: c.height, centerPixel: data ? [...data] : null };
   })()`);
   ctx.log(`  finale share canvas=${JSON.stringify(canvasInfo)}`);
+
+  // Export the canvas master itself (1080x1350, independent of the page
+  // screenshot crop) to docs/media/share-card-full.png. The canvas is not
+  // tainted: all thumbnails are same-origin files served from web/.
+  try {
+    const dataUrl = await page.evalJs(`(() => {
+      const c = document.querySelector('.finale-share-canvas');
+      return c ? c.toDataURL('image/png') : '';
+    })()`);
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
+      throw new Error('finale share canvas toDataURL returned no PNG data URL');
+    }
+    const sharePng = path.join(MEDIA_DIR, 'share-card-full.png');
+    fs.writeFileSync(sharePng, Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64'));
+    ctx.log(`  -> ${path.relative(ROOT, sharePng)} (${(fs.statSync(sharePng).size / 1024).toFixed(0)} KiB PNG)`);
+  } catch (err) {
+    ctx.failures.push({ frame: '07-finale', check: 'export share-card-full.png', detail: String(err?.message ?? err) });
+    ctx.log(`  SHARE CARD EXPORT FAIL: ${String(err?.stack ?? err)}`);
+  }
 }
 
 async function frameCollection(ctx) {

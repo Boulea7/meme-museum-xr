@@ -596,8 +596,8 @@ body.at-station .subtitle { bottom: calc(152px + env(safe-area-inset-bottom)); }
 @keyframes cert-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
 .cert-card.gold { border: 1.5px solid rgba(245, 166, 35, 0.55); box-shadow: 0 12px 36px rgba(245, 166, 35, 0.22), var(--glass-highlight); }
 .cert-thumb {
-  width: 100%; height: 118px; object-fit: cover;
-  border-radius: 12px; background: var(--wall);
+  width: 100%; height: 118px; object-fit: contain;
+  border-radius: 12px; background: #F1E7D3;
 }
 .cert-card.locked .cert-thumb { filter: grayscale(1) brightness(0.92); opacity: 0.5; }
 .cert-no { font-size: var(--fs-115); font-weight: 700; letter-spacing: 0.08em; color: var(--muted); }
@@ -1231,8 +1231,8 @@ body.reward-open #station-dock {
 .reward-panel.gold .reward-cert { border-color: rgba(245, 166, 35, 0.7); background: linear-gradient(160deg, #fffaf0, #fdeecb); }
 .reward-cert-top { display: flex; gap: 14px; align-items: center; }
 .reward-thumb {
-  width: 104px; height: 104px; flex: 0 0 auto; object-fit: cover;
-  border-radius: 12px; box-shadow: 0 6px 16px rgba(74, 58, 32, 0.25); background: var(--wall);
+  width: 104px; height: 104px; flex: 0 0 auto; object-fit: contain;
+  border-radius: 12px; box-shadow: 0 6px 16px rgba(74, 58, 32, 0.25); background: #F1E7D3;
 }
 .reward-cert-id { min-width: 0; }
 .reward-no { font-size: var(--fs-115); font-weight: 700; letter-spacing: 0.08em; color: var(--muted); }
