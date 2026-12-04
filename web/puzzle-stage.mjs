@@ -94,6 +94,10 @@ export function createPuzzleStage({
   let openedAt = 0;
   let committed = false;
   let paused = false;
+  // QA/capture seam: a scripted real duration (ms) for the next restore only.
+  // qaComplete({ elapsedMs }) arms it; beginRestore consumes and clears it so
+  // ordinary play always uses the measured performance.now() delta.
+  let qaForcedDurationMs = null;
 
   stage.querySelector('[data-role="close"]').addEventListener('click', () => { close(); onClose?.(); });
   stage.querySelector('[data-role="hint"]').addEventListener('click', () => onHintButton?.());
@@ -357,7 +361,12 @@ export function createPuzzleStage({
     if (phase !== 'playing') return;
     phase = 'cinematic';
     setHintEnabled(false);
-    durationMs = Math.max(1000, performance.now() - openedAt);
+    if (qaForcedDurationMs != null && Number.isFinite(qaForcedDurationMs)) {
+      durationMs = Math.max(1000, Math.round(qaForcedDurationMs));
+    } else {
+      durationMs = Math.max(1000, performance.now() - openedAt);
+    }
+    qaForcedDurationMs = null;
     const reduced = Boolean(getState?.()?.settings?.reducedMotion);
     const durMs = reduced ? PUZZLE.cinematic.reducedMs : PUZZLE.cinematic.defaultMs;
     const durSec = durMs / 1000;
@@ -467,8 +476,11 @@ export function createPuzzleStage({
   }
 
   // QA / automation: solve the active view through its real logic.
-  function qaComplete() {
+  // opts.elapsedMs optionally pins the certificate's "修复用时" to a scripted
+  // real duration (used by the reproducible store-shot capture pipeline).
+  function qaComplete(opts = {}) {
     if (!view || phase !== 'playing') return false;
+    if (Number.isFinite(opts?.elapsedMs)) qaForcedDurationMs = opts.elapsedMs;
     view.solveAll?.();
     return true;
   }

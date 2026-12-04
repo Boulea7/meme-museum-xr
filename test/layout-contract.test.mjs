@@ -1,0 +1,84 @@
+// Layout contract for the 1280x720 certificate-panel collision fix (ITEM 1):
+// the reward panel is anchored inside the safe band (no viewport-centre
+// translateY), the dock slides left beside it on wide screens, and narrow
+// screens hide the dock while the reward keeps its bottom-sheet animation.
+// The real CDP audit in tools/capture_store_shots.mjs verifies geometry at
+// runtime; this fast file-level contract guards the CSS values from regressing.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, '..');
+const css = readFileSync(path.join(repoRoot, 'web', 'style.css'), 'utf8');
+
+// Extract the body of the first rule whose selector starts with `selector`.
+function ruleBlock(selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`${escaped}\\s*\\{`);
+  const m = re.exec(css);
+  assert.ok(m, `CSS rule not found: ${selector}`);
+  const open = css.indexOf('{', m.index);
+  const close = css.indexOf('}', open);
+  assert.ok(close > open, `unterminated rule: ${selector}`);
+  return css.slice(open + 1, close);
+}
+
+function mediaBlocks(query) {
+  const re = new RegExp(`@media\\s*\\([^)]*max-width:\\s*${query.replace(/[()]/g, '\\$&')}[^)]*\\)\\s*\\{`, 'g');
+  const blocks = [];
+  let m;
+  while ((m = re.exec(css)) !== null) {
+    // Match braces to find the block end (nested rules inside).
+    let depth = 0;
+    let end = -1;
+    for (let i = css.indexOf('{', m.index); i < css.length; i += 1) {
+      if (css[i] === '{') depth += 1;
+      else if (css[i] === '}') {
+        depth -= 1;
+        if (depth === 0) { end = i + 1; break; }
+      }
+    }
+    assert.ok(end > 0, `unterminated media block: max-width ${query}`);
+    blocks.push(css.slice(m.index, end));
+  }
+  assert.ok(blocks.length > 0, `media block not found: max-width ${query}`);
+  return blocks;
+}
+
+test('.reward-panel is safe-area anchored with internal scroll, no centring transform', () => {
+  const block = ruleBlock('.reward-panel');
+  assert.match(block, /top:\s*max\(84px/, 'top anchored at max(84px, …)');
+  assert.match(block, /bottom:\s*max\(96px/, 'bottom anchored at max(96px, …)');
+  assert.match(block, /overflow-y:\s*auto/, 'panel scrolls internally');
+  assert.ok(!/top:\s*50%/.test(block), 'must not use top: 50% centring');
+  assert.ok(!/translateY\(-50%\)/.test(block), 'must not use translateY(-50%) centring');
+  assert.match(block, /transform:\s*translateX\(120%\)/, 'hidden state slides in from the right');
+});
+
+test('.reward-panel.show settles at translateX(0) without the old -50% Y offset', () => {
+  const block = ruleBlock('.reward-panel.show');
+  assert.match(block, /transform:\s*translateX\(0\)/);
+  assert.ok(!/translateY\(-50%\)/.test(block));
+});
+
+test('wide screens shift the dock left by the panel-width clamp when reward is open', () => {
+  const block = ruleBlock('body.reward-open #station-dock');
+  assert.match(block, /translateX\(calc\(-50%\s*-\s*clamp\(204px,\s*15vw,\s*224px\)\)\)/);
+});
+
+test('.dock carries the transform/opacity transition used by the reward shift', () => {
+  const block = ruleBlock('.dock');
+  assert.match(block, /transition:\s*transform\s+420ms[^;]*,\s*opacity\s+220ms/);
+});
+
+test('the max-width:900px block hides the dock for the bottom-sheet reward', () => {
+  const media = mediaBlocks('900px').find((block) => block.includes('.reward-panel'));
+  assert.ok(media, 'a max-width:900px block containing the reward sheet rules exists');
+  assert.match(media, /body\.reward-open\s+#station-dock\s*\{[^}]*opacity:\s*0/, 'dock opacity 0 inside the narrow media block');
+  assert.match(media, /body\.reward-open\s+#station-dock\s*\{[^}]*pointer-events:\s*none/);
+  // The narrow reward keeps its bottom-sheet slide animation.
+  assert.match(media, /\.reward-panel\.show\s*\{\s*transform:\s*translateY\(0\)/);
+});

@@ -285,6 +285,9 @@ body.at-station .subtitle { bottom: calc(152px + env(safe-area-inset-bottom)); }
   max-width: calc(100vw - 24px);
   overflow-x: auto; scrollbar-width: none;
   scroll-snap-type: x proximity;
+  /* The certificate side panel slides the dock left so the sixth station can
+     never sit under the reward card (1280x720 store capture collision). */
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
 }
 .dock::-webkit-scrollbar { display: none; }
 .dock-btn {
@@ -802,10 +805,13 @@ body.stage-open #objective-bar { display: none; }
 .stage-hint-btn { min-width: var(--hit); min-height: var(--hit); padding: 0 14px; }
 .stage-hint-btn:disabled { opacity: 0.45; cursor: default; transform: none; }
 .stage-close { width: var(--hit); min-width: var(--hit); min-height: var(--hit); padding: 0; }
-/* Compact how-to line for find/sequence (existing i18n strings were dead). */
+/* Compact how-to line for find/sequence (existing i18n strings were dead).
+   The extra bottom margin reserves clearance for the station guide pointer
+   (the blob+chevron cue is anchored above the first marker and bobs up to
+   9px); the CDP geometry audit requires a >=4px box gap at 1280x720. */
 .stage-hint-line {
   flex: 0 0 auto;
-  margin: 8px 0 0;
+  margin: 8px 0 14px;
   text-align: center;
   font-size: var(--fs-135);
   font-weight: 500;
@@ -1170,20 +1176,35 @@ body.stage-open #objective-bar { display: none; }
 .coll-pane { min-height: 0; }
 
 /* ---------- Certificate reward side panel ---------- */
+/* Anchored to the safe area instead of vertically centred with
+   top:50% + translateY(-50%): at 1280x720 the old centred card pressed its
+   top under the HUD pill and its lower-left corner covered the sixth dock
+   button ("维纳斯" clipped to "维纳"). The box now spans the free band
+   between HUD and dock and scrolls internally if the certificate is tall. */
 .reward-panel {
-  position: fixed; top: 50%; right: clamp(12px, 2vw, 28px);
+  position: fixed;
+  top: max(84px, calc(env(safe-area-inset-top, 0px) + 78px));
+  bottom: max(96px, calc(env(safe-area-inset-bottom, 0px) + 88px));
+  right: clamp(12px, 2vw, 28px);
   width: min(384px, calc(100vw - 32px));
-  max-height: min(92dvh, 880px); overflow-y: auto;
-  z-index: 60; padding: 22px; border-radius: 28px;
-  opacity: 0; transform: translateY(-50%) translateX(120%);
+  max-height: none;
+  overflow-y: auto;
+  z-index: 60; padding: 20px 22px; border-radius: 28px;
+  opacity: 0; transform: translateX(120%);
   transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
 }
-.reward-panel.show { opacity: 1; transform: translateY(-50%) translateX(0); }
+.reward-panel.show { opacity: 1; transform: translateX(0); }
 .reward-panel.gold {
   border: 1.5px solid rgba(245, 166, 35, 0.55);
   box-shadow: 0 24px 70px rgba(245, 166, 35, 0.28), var(--glass-highlight);
 }
 body.reward-open .puzzle-stage { padding-right: clamp(408px, 30vw, 448px); transition: padding-right 420ms ease; }
+/* Slide the bottom dock left by half the panel width so every dock button
+   stays in the open canvas band. At 1280 CSS px the offset is 204px: the
+   dock's right edge lands near x=744 while the panel's left edge is ~870. */
+body.reward-open #station-dock {
+  transform: translateX(calc(-50% - clamp(204px, 15vw, 224px)));
+}
 .reward-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .reward-kicker { font-size: var(--fs-12); font-weight: 700; letter-spacing: 0.18em; color: var(--teal); text-transform: uppercase; }
 .reward-close { width: var(--hit); min-width: var(--hit); min-height: var(--hit); padding: 0; }
@@ -1280,6 +1301,9 @@ body.reward-open .puzzle-stage { padding-right: clamp(408px, 30vw, 448px); trans
   }
   .reward-panel.show { transform: translateY(0); }
   body.reward-open .puzzle-stage { padding-right: 10px; }
+  /* Narrow screens present the reward as a bottom sheet; the dock is hidden
+     (with a small downward settle) instead of being shifted under the sheet. */
+  body.reward-open #station-dock { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(16px); }
   .reward-thumb { width: 84px; height: 84px; }
 }
 @media (max-width: 640px) {

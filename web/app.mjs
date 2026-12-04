@@ -1120,8 +1120,9 @@ globalThis.MemeMuseum = {
       index: puzzleStage?.currentIndex ?? -1,
     }),
     // Solve the active puzzle through its real logic (triggers the full
-    // completion → cinematic → certificate flow).
-    completeStage: () => puzzleStage?.qaComplete(),
+    // completion → cinematic → certificate flow). Accepts an optional
+    // { elapsedMs } scripted duration for the capture pipeline.
+    completeStage: (opts) => puzzleStage?.qaComplete(opts),
     rewardOpen: () => rewardPanel?.isOpen ?? false,
     finaleOpen: () => finaleOverlay?.isOpen ?? false,
     showFinale: () => finaleOverlay?.show(state),

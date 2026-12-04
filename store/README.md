@@ -100,18 +100,81 @@ capture ("蒙娜丽莎" → "娜丽莎", "回到中央" → "到中央"). The le
 are filled with a blurred cover copy of the same shot. The shipped poster was
 regenerated from the raw `03-find.png` capture (Mona Lisa find puzzle).
 
-The seven `detail-1..7.jpg` files are the raw gameplay captures (without the
-poster caption frame): the web core was driven in headless Chromium at
-1280×720 CSS pixels with `deviceScaleFactor: 2` and captured via
-`Page.captureScreenshot`, giving exact 2560×1440 PNGs
-(`01-title` … `07-finale-full`, narrative order), then converted to JPEG
-(quality 90, 4:2:0 / `subsampling=2`, optimize, no EXIF) with Pillow. Re-running
-that conversion reproduces the committed `detail-1..7.jpg` byte-for-byte. The
-capture order is the narrative order listed in the contents table; the finale
-shot is taken after driving all six puzzles through their real completion logic
-so the share card reads 18/18. Note that `make_poster.py`'s own `detail-1.jpg`
-output is the captioned frame variant; the committed raw `detail-1..7.jpg` set
-comes from the capture/conversion step and must not be replaced by it.
+### Regenerate the detail set with the reproducible CDP pipeline
+
+The seven `store/detail-1..7.jpg` files plus `docs/media/collection-certs.png`
+and `docs/media/gallery-map.png` are produced by the zero-dependency Node/CDP
+pipeline `tools/capture_store_shots.mjs` (Node ≥ 22 built-in `WebSocket` and
+`fetch`; no npm packages):
+
+```sh
+npm run capture                 # all nine frames, JPEG conversion + layout audits
+npm run audit:layout            # only the guide (detail-3) and certificate (detail-6) audits
+node tools/capture_store_shots.mjs --frames title      # one frame (name or 1-9, comma list)
+node tools/capture_store_shots.mjs --frames 1,3,6,7
+node tools/capture_store_shots.mjs --out-dir /tmp/mm-frames
+CHROME_BIN=/path/to/Google\ Chrome STORE_PYTHON=/path/to/python \
+  node tools/capture_store_shots.mjs
+```
+
+The script serves `web/` on a loopback `node:http` server, launches a fresh
+headless Chrome with a `mkdtemp` profile (no recursive delete), injects a
+four-method `MemeMuseumHost` mock before page scripts run (Map-backed
+`saveGet`/`savePut` with empty-string delete, no-op `vibrate`, `getLocale`
+`zh-CN`; pass `--no-mock-host` to disable), and overrides metrics to
+1280×720 CSS pixels at `deviceScaleFactor: 2` (exact 2560×1440 shots). It
+drives the real QA seams and real CDP mouse input:
+
+- `01-title` waits for `document.fonts.ready`;
+- `02-gallery` runs `qa.start()` plus CDP move/drag-look gestures (opposite
+  small drags cancel the camera yaw; the ray rests on a neutral wall so the
+  gaze-dwell machine cannot confirm a station);
+- `03-find` drives `qa.guideStart()` then station 0 and asserts the
+  `.guide-pointer` layout box stays disjoint from the `.stage-hint-line` with
+  a ≥ 4 px gap;
+- `04-sequence` chooses station 1 and lights three lamps through real
+  `Input.dispatchMouseEvent` clicks on the live `.seq-marker.is-next` rects;
+- `05-tiles` chooses station 2, reads the first tray piece and its home cell,
+  and performs one real drag that the view's snap logic locks (`碎片 1/6`);
+- `06-cert` (P0) loads fresh and calls
+  `completeStage({ elapsedMs: 192000 })`, waits for the reward panel and the
+  text `3 分 12 秒`, lets the slide/star animations settle, then audits
+  `reward.top >= hud.bottom - 0.5`, horizontal (or vertical) separation from
+  `#station-dock`, every `.dock-btn` inside the viewport with
+  `elementFromPoint` hitting the button or a child, and `.reward-next` fully
+  inside the panel at `scrollTop = 0`;
+- `07-finale` (P0) loads fresh and completes p1..p6 via
+  `MemeMuseum.completePainting(id, { durationMs, now })` with
+  `DUR = [192000,168000,236000,145000,205000,178000]` (sum 1124000 ms =
+  18 分 44 秒) and dates `2026-12-04T10:02/06/10/14/18/22:00+08:00`, then
+  `qa.showFinale()`; the produced `detail-7.jpg` must be Read to confirm the
+  share card reads `18 分 44 秒 · 2026年12月4日`;
+- `08-collection-certs` opens `qa.openCollection('certs')` with all six
+  restored and writes `docs/media/collection-certs.png`;
+- `09-map` opens `qa.openCollection('map')` and writes
+  `docs/media/gallery-map.png`.
+
+Frames 01–07 are mapped through `tools/store_jpeg.py` (Pillow + stdlib;
+RGB, JPEG quality 90, `subsampling=2` 4:2:0, `optimize`, no EXIF, reopen
+size check and ≤ 5 MiB) to `store/detail-1..7.jpg`. Frames 08/09 are copied
+as PNG; they are captured at 1280×1000 @ DSF 2 (2560×2000) so the full
+six-card certificate wall and the six-row map list fit without a half-cut
+fold. Any audit or orchestration violation prints the measured rects and
+exits 1. `STORE_PYTHON` auto-detects the Pillow venv at
+`~/Developer/Personal/vibelab-starter/.venv/bin/python`; `CHROME_BIN`
+auto-detects `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`.
+CI has no Chrome, so this pipeline is a local evidence/asset script; the
+file-level layout contract in `test/layout-contract.test.mjs` and the QA
+timing seam in `test/qa-capture-seam.test.mjs` guard the same code offline.
+
+The capture order is the narrative order listed in the contents table; the
+finale shot is taken after driving all six paintings through their real
+completion logic so the share card reads 18/18. Note that `make_poster.py`'s
+own `detail-1.jpg` output is the captioned frame variant: always run it with
+a temporary `--out-dir` and copy only `poster-2560x1440.jpg` and
+`square-poster-1024.jpg` back into `store/` (see the poster section above).
+The committed raw `detail-1..7.jpg` set comes from this capture/conversion
+pipeline and must not be replaced by the poster script's captioned variant.
 
 The script uses the bundled OFL font `../tools/fonts/NotoSansSC-VF.ttf`
 (Noto Sans SC, SIL OFL 1.1, license alongside the font) so Chinese title text
@@ -123,8 +186,11 @@ renders deterministically offline.
 python3 -I tools/vibelab_check.py .        # manifest + media + static rules (must be 0 FAIL)
 ~/Developer/Personal/vibelab-starter/.venv/bin/python -I tools/make_icon.py --check
                                            # icon redline + card margins (check: OK / -> PASS)
-python3 -I -m unittest discover -s tools   # checker + icon-fit unit suite (66 tests with Pillow)
+python3 -I -m unittest discover -s tools   # checker + icon-fit + store_jpeg suite (71 tests with Pillow;
+                                           # system python3 without Pillow skips the 27 Pillow cases)
 npm test                                   # web core node:test suite
+npm run capture                            # optional: rebuild detail-1..7 + docs/media shots via headless CDP
+                                           # (needs Chrome + the Pillow venv; runs the layout audits)
 JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21 \
 ANDROID_HOME=$HOME/Library/Android/sdk \
   ./gradlew --offline assembleDebug        # local debug host build
