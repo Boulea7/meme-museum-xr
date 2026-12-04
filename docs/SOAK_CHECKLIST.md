@@ -218,7 +218,7 @@ node --test test/soak-simulation.test.mjs  # 只跑浸泡
 3. Android 下载执行器抽为 `DownloadExecutor` 并在 WebView 销毁时 `shutdown()`
    （`app/src/test/.../web/DownloadExecutorTest.kt`，2 用例）。
 
-当前测试基线：Web `node --test` **117 个用例全部通过**；Android JVM 单测
+当前测试基线：Web `node --test` **157 个用例（156 通过、1 个有意跳过）**；Android JVM 单测
 **26 个全部通过**（`./gradlew --offline testDebugUnitTest assembleDebug`）。
 
 ### 模拟不能覆盖、必须靠第 2–4 节真机协议覆盖的部分

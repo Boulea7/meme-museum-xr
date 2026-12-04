@@ -115,7 +115,7 @@ npm test
 （纯核心 2700 tick + 完整 app/mini-DOM 控制器约 56 虚拟分钟），断言无异常、
 状态不变量、所有集合上限、存档往返相等与定时器清空，驱动墙钟 < 0.2 s。
 
-当前 **139 个 Web 测试全部通过**（`node --test test/*.test.mjs`，Node ≥ 20；
+当前 **157 个 Web 测试（156 个通过、1 个有意跳过的待办用例，0 失败）**（`node --test test/*.test.mjs`，Node ≥ 20；
 数量随用例增长，以 `npm test` 输出为准），覆盖：存档 schema / 迁移 / 损坏备份、
 i18n 键 parity（zh/en 各 244 键）与 zh-CN 默认、dwell 状态机、三类谜题核心（椭圆命中与 600 ms  dwell、洗牌可解性与吸附、
 序列顺序与错误记录）、碎片坐标约定（板边单位 vs 格子锚点）与 `artW` 半径、程序化涂鸦
@@ -272,7 +272,7 @@ web/
   vendor/           # three.js r174 ESM（MIT）；three.module.min.js 与 three.core.min.js
                     # 是拆分构建，二者必须同时存在，切勿删除 core
   art/              # 六幅 PD 画作、CC0 环境 / 模型 / 音频；CREDITS.json 台账
-test/               # node:test 套件（117 个测试，含 45 分钟确定性浸泡 soak-simulation、
+test/               # node:test 套件（157 个测试，含 45 分钟确定性浸泡 soak-simulation、
                     # timer-bag、host/download/stage-counter 契约）
 app/                # Android Spatial 宿主（Kotlin + Compose）
   build.gradle.kts  #   工具链 + syncWebAssets（构建时把 web/ 同步进 assets）
@@ -332,7 +332,7 @@ docs/               # GDD.md（设计基线）、TECH_NOTES.md、VIBELAB_RULES.m
   钳制震动（生产优先 PICO `LocalHandControllerHaptic`，系统 Vibrator 兜底，已声明
   `VIBRATE`），返回与菜单键映射 `__mmPause` 并转发前后台生命周期，文件导入 / 导出 /
   分享卡保存经 WebChromeClient 与 MediaStore 真实落盘；`assembleDebug testDebugUnitTest`
-  （26 个 Kotlin 测试）、`npm test`（117 个 Web 测试，含 45 模拟分钟确定性浸泡）、
+  （26 个 Kotlin 测试）、`npm test`（157 个 Web 测试，含 45 模拟分钟确定性浸泡）、
   JDK21 `assembleDebug` 与 JDK17 `assembleRelease`、`tools/vibelab_check.py`
   （v1.2.0，0 WARN）均通过；`store/` 图标 / 海报 / 7 张详情图
   已全部换成本作原创素材与真实截图，`PRIVACY.md` 与应用内隐私入口齐备。剩余的真机 / ADB
@@ -375,7 +375,7 @@ corrupt-save backup); zh-CN is the default language with full en-US parity
 
 Run it with `python3 -m http.server 8080 --bind 127.0.0.1 --directory web` and
 open <http://127.0.0.1:8080/> (or `npm run serve`). Tests: `npm test` — 117
-`node:test` cases covering the DOM-free logic cores, i18n parity (233 keys per
+`node:test` cases covering the DOM-free logic cores, i18n parity (244 keys per
 locale), save schema, download protocol, guide geometry, counter language refresh
 and the 60 px hit-area / text-scale CSS contract, plus a deterministic 45-minute
 soak simulation (`test/soak-simulation.test.mjs`: seeded clock, session/pause/language
