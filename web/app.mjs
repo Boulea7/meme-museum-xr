@@ -1045,6 +1045,9 @@ const guide = createGuideDirector({
   overlay: createGuideOverlay(guideLayer),
   t,
   resolveGalleryTarget: () => dockButtons[0] ?? null,
+  // Gallery beat nameplate: "从 1 号开始：蒙娜丽莎——…" (localized via the
+  // strings layer; the English key reads "Start at Station 1: Mona Lisa — …").
+  galleryLabelText: () => t('gallery.cueStation1', { name: t(PAINTINGS[0].titleKey) }),
   resolveFirstTarget: (i) => resolveStageMarker(i, { next: false }),
   resolveNextTarget: (i) => resolveStageMarker(i, { next: true }),
   resolveCatchTarget: (_paintingId, targetId) =>

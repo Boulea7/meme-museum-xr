@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { installMiniDom } from './helpers/mini-dom.mjs';
 import { createGuideLayer, createGuideOverlay, createGuideDirector } from '../web/guide.mjs';
 import { createInitialState } from '../web/state.mjs';
+import { PAINTINGS } from '../web/catalog.mjs';
+import { translate } from '../web/i18n.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appHtml = '<div id="app"></div>';
@@ -47,6 +49,11 @@ function setupDirector() {
     overlay,
     timers,
     resolveGalleryTarget: () => galleryEl,
+    // Mirrors app.mjs injection: the localized gallery.cueStation1 template
+    // interpolated with the first painting's localized title (蒙娜丽莎).
+    galleryLabelText: () => translate('zh-CN', 'gallery.cueStation1', {
+      name: translate('zh-CN', PAINTINGS[0].titleKey),
+    }),
     resolveFirstTarget: () => firstEl,
     resolveNextTarget: () => nextEl,
     resolveCatchTarget: () => catchEl,
@@ -263,4 +270,51 @@ test('showPointer anchors the above cue from the real measured pointer box', () 
   assert.equal(pointer.style.left, '334px');
   assert.ok(pointer.classList.contains('place-above'));
   assert.ok(pointer.classList.contains('show'));
+});
+
+test('gallery beat renders the localized "从 1 号开始：蒙娜丽莎" station label and hides it on station entry', () => {
+  const h = setupDirector();
+  const { director, layer } = h;
+  const label = layer.querySelector('[data-guide="station-label"]');
+  assert.ok(label, 'the guide layer ships a station-label node');
+
+  director.start();
+  assert.ok(label.classList.contains('show'), 'station label carries .show after start()');
+  assert.match(label.textContent, /蒙娜丽莎/, 'label names painting 1 (Mona Lisa in zh)');
+  assert.ok(label.textContent.includes('从 1 号开始'), `label uses gallery.cueStation1 copy: ${label.textContent}`);
+  // The mini-DOM anchor has a zero rect: text/class are set without geometry.
+  assert.equal(label.style.transform, '');
+
+  // Choosing station 1 transitions to the station beat and removes the label.
+  assert.equal(director.notifyStation(0), true);
+  assert.equal(label.classList.contains('show'), false, 'station label hidden after notifyStation(0)');
+
+  // A guide restart re-shows the nameplate for the gallery beat.
+  director.start();
+  assert.ok(label.classList.contains('show'));
+  assert.match(label.textContent, /蒙娜丽莎/);
+  director.cancel();
+  assert.equal(label.classList.contains('show'), false, 'cancel deactivates the layer and clears the label');
+});
+
+test('showStationLabel centres the pill above the anchor button with a -100% upward translate', () => {
+  const h = setupDirector();
+  const { layer, overlay } = h;
+  const label = layer.querySelector('[data-guide="station-label"]');
+  const anchor = doc.createElement('button');
+  anchor.getBoundingClientRect = () => ({
+    x: 361, y: 636, left: 361, top: 636, right: 449, bottom: 698, width: 88, height: 62,
+  });
+
+  overlay.showStationLabel('从 1 号开始：蒙娜丽莎', anchor);
+  // left = 361 + 88/2 = 405; top = 636 - 14 = 622; the pill is shifted by its
+  // own width/height via translate(-50%, -100%) so it sits above the button.
+  assert.equal(label.style.left, '405px');
+  assert.equal(label.style.top, '622px');
+  assert.equal(label.style.transform, 'translate(-50%, -100%)');
+  assert.ok(label.classList.contains('show'));
+  assert.equal(label.textContent, '从 1 号开始：蒙娜丽莎');
+
+  overlay.hideStationLabel();
+  assert.equal(label.classList.contains('show'), false);
 });

@@ -56,6 +56,7 @@ const LAYER_HTML = `
       <path d="M12 4v13M6.5 11.5 12 17l5.5-5.5" fill="none" stroke="#2E7D7B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
   </div>
+  <div class="guide-station-label" data-guide="station-label" aria-hidden="true"></div>
   <div class="guide-cheer" data-guide="cheer" aria-hidden="true">
     <span class="guide-cheer-ring"></span>
     <svg class="guide-cheer-blob" viewBox="0 0 64 64" width="58" height="58" aria-hidden="true">
@@ -86,6 +87,7 @@ export function createGuideLayer(root, doc = globalThis.document) {
 export function createGuideOverlay(layer, { intervalMs = 100 } = {}) {
   const focus = layer.querySelector('[data-guide="focus"]');
   const pointer = layer.querySelector('[data-guide="pointer"]');
+  const stationLabel = layer.querySelector('[data-guide="station-label"]');
   const cheer = layer.querySelector('[data-guide="cheer"]');
 
   let trackEl = null;
@@ -131,6 +133,7 @@ export function createGuideOverlay(layer, { intervalMs = 100 } = {}) {
       if (!on) {
         stopTrack();
         pointer?.classList.remove('show');
+        stationLabel?.classList.remove('show');
         cheer?.classList.remove('play');
       }
     },
@@ -201,6 +204,24 @@ export function createGuideOverlay(layer, { intervalMs = 100 } = {}) {
     hidePointer() {
       pointer?.classList.remove('show');
     },
+    // Text nameplate for the scripted "start at station 1" beat: a pill
+    // centred just above the dock target button. Position uses the anchor's
+    // real rect; the mini-DOM test stub returns a zero rect, in which case we
+    // only set the text and the .show class so assertions stay geometry-free.
+    showStationLabel(text, anchorEl) {
+      if (!stationLabel) return;
+      stationLabel.textContent = String(text ?? '');
+      const r = rectOf(anchorEl);
+      if (r.width > 0 || r.height > 0) {
+        stationLabel.style.left = `${Math.round(r.left + r.width / 2)}px`;
+        stationLabel.style.top = `${Math.round(r.top - 14)}px`;
+        stationLabel.style.transform = 'translate(-50%, -100%)';
+      }
+      stationLabel.classList.add('show');
+    },
+    hideStationLabel() {
+      stationLabel?.classList.remove('show');
+    },
     cheerAt(el) {
       if (!cheer) return;
       const r = rectOf(el);
@@ -222,6 +243,9 @@ export function createGuideDirector(deps = {}) {
   const {
     overlay,
     resolveGalleryTarget = () => null,
+    // Localized text for the "从 1 号开始：{画名}" station nameplate shown
+    // above the first dock button during the gallery beat.
+    galleryLabelText = () => '',
     resolveFirstTarget = () => null,
     resolveNextTarget = () => null,
     resolveCatchTarget = () => null,
@@ -295,6 +319,7 @@ export function createGuideDirector(deps = {}) {
     if (el) {
       overlay?.focus?.(el, { strong: false });
       overlay?.showPointer?.(el, 'left');
+      overlay?.showStationLabel?.(galleryLabelText?.(), el);
     }
     arm(nudgeGallery, 7000);
   }
@@ -307,6 +332,8 @@ export function createGuideDirector(deps = {}) {
       // The station dock is pinned to the bottom edge; place the blob cue to
       // the left of station 1 so it is never clipped by the viewport.
       overlay?.showPointer?.(el, 'left');
+      // The station nameplate names the first painting above the same button.
+      overlay?.showStationLabel?.(galleryLabelText?.(), el);
       mark(el, 'guide-gallery-target');
     }
     onGalleryCue();
@@ -407,6 +434,7 @@ export function createGuideDirector(deps = {}) {
       stationLine1Shown = false;
       phase = 'station';
       overlay?.hidePointer?.();
+      overlay?.hideStationLabel?.();
       // Let the 0.25–0.46 s white teleport flash / glide settle before the
       // strongest cue locks onto the bench target.
       arm(applyStationCue, 620);
