@@ -96,30 +96,34 @@ function dustSpriteTexture() {
 }
 
 // Canvas nameplate: white glass card with bilingual title/author.
+// Texture is 1024x256 (4:1, matching the 1.08x0.27 m plane) so the caption
+// line keeps the GDD §9.6 14sp minimum-density intent at store capture scale;
+// the subtitle uses a deep ink #4A443C (the old PALETTE.muted #6B6256 was too
+// light at the small secondary line).
 function makeNameplate(p, t) {
   const canvas = document.createElement('canvas');
-  canvas.width = 640; canvas.height = 160;
+  canvas.width = 1024; canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   const redraw = () => {
-    ctx.clearRect(0, 0, 640, 160);
-    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.clearRect(0, 0, 1024, 256);
+    ctx.fillStyle = 'rgba(255,255,255,0.98)';
     ctx.beginPath();
-    ctx.roundRect(6, 10, 628, 140, 26);
+    ctx.roundRect(10, 16, 1004, 224, 40);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(46,42,36,0.08)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(46,42,36,0.10)';
+    ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.fillStyle = PALETTE.ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '600 42px "Noto Serif SC","Songti SC",Georgia,serif';
-    ctx.fillText(t(p.titleKey), 320, 62, 590);
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = '400 24px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
-    ctx.fillText(t(p.authorKey), 320, 112, 590);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.font = '600 64px "Noto Serif SC","Songti SC",Georgia,serif';
+    ctx.fillText(t(p.titleKey), 512, 104, 900);
+    ctx.fillStyle = '#4A443C';
+    ctx.font = '400 38px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
+    ctx.fillText(t(p.authorKey), 512, 182, 900);
     texture.needsUpdate = true;
   };
   redraw();
