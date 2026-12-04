@@ -196,9 +196,22 @@ a temporary `--out-dir` and copy only `poster-2560x1440.jpg` and
 The committed raw `detail-1..7.jpg` set comes from this capture/conversion
 pipeline and must not be replaced by the poster script's captioned variant.
 
-The script uses the bundled OFL font `../tools/fonts/NotoSansSC-VF.ttf`
-(Noto Sans SC, SIL OFL 1.1, license alongside the font) so Chinese title text
-renders deterministically offline.
+The script uses the bundled OFL fonts in `../tools/fonts/`:
+`NotoSansSC-VF.ttf` (Noto Sans SC, SIL OFL 1.1, license alongside the font)
+for the badge, English wordmark, chips, pills and footer, and
+`NotoSerifSC-VF.ttf` (Noto Serif SC variable, weight 200–900, same OFL text
+in `NotoSerifSC-OFL.txt`; the same source recorded by
+`../tools/subset_noto_serif.py`) for the large Chinese display titles on both
+posters (wide first line 176 px/900 ink, second line 132 px/700 teal; square
+lines 118 px). If the bundled serif is unavailable the loader falls back to
+macOS `Songti.ttc` and then to the sans loader, so the pipeline never fails.
+The wide poster's four chips are a fixed 2×2 grid (columns at x=150 and
+x=650, rows 92 px apart) with measured pill widths, and the caption pill is
+centred on the glass frame centre x=1825. The square poster masks the icon
+with a perfect ellipse enlarged to 520 px at (252,120) (centre 512,380),
+matching the R1001 circle master instead of the old radius-100 rounded
+square. `tools/test_make_poster.py` guards the wrap (no 排/序 orphan split),
+the serif loader and both poster sizes.
 
 ## Validate before submission
 

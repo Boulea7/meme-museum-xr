@@ -52,6 +52,15 @@ W, H = 2560, 1440
 SQUARE = 1024
 MAX_JPG_BYTES = 5 * 1024 * 1024
 
+# Default poster subtitle. Explicit newlines keep the CJK greedy wrapper from
+# orphaning a single character (the old one-line string could break as
+# 「…找黄团、排」 / 「顺序、拼碎片。」 at the 1020 px wrap width).
+DEFAULT_SUBTITLE = (
+    "六幅被玩坏的世界名画，三类空间谜题：\n"
+    "找黄团、排顺序、拼碎片。\n"
+    "PICO Spatial 离线可玩，中英双语，存档只留在本机。"
+)
+
 INK = (46, 42, 36)
 INK_SECONDARY = (107, 98, 86)
 INK_MUTED = (138, 128, 112)
@@ -97,6 +106,38 @@ def load_font(size: int, weight: int = 700, font_path: Path | None = None) -> Im
     return ImageFont.load_default()
 
 
+def load_serif_font(size: int, weight: int = 900) -> ImageFont.FreeTypeFont:
+    """Load the bundled Noto Serif SC variable font for the big Chinese titles.
+
+    The poster's Chinese display lines use a Song/Serif face (the museum /
+    painting mood) while the wordmark, chips and pills stay on Noto Sans SC.
+    Candidates: the bundled variable serif (weight axis 200-900), the macOS
+    Songti.ttc (index 0 = Songti SC Regular; variation calls are swallowed),
+    then the regular sans loader as a last resort so the pipeline never dies.
+    """
+    serif_path = Path(__file__).resolve().parent / "fonts/NotoSerifSC-VF.ttf"
+    candidates: list[tuple[Path, int]] = [(serif_path, 0)]
+    songti = Path("/System/Library/Fonts/Supplemental/Songti.ttc")
+    if songti.exists():
+        candidates.append((songti, 0))
+    for path, index in candidates:
+        try:
+            font = ImageFont.truetype(str(path), size, index=index)
+            try:
+                font.set_variation_by_axes([weight])
+            except Exception:
+                # Songti.ttc is a static TTC; the variable-axis call is expected
+                # to fail and the default (regular) face is still a proper Song.
+                try:
+                    font.set_variation_by_name("Black" if weight >= 900 else "Bold")
+                except Exception:
+                    pass
+            return font
+        except Exception:
+            continue
+    return load_font(size, weight)
+
+
 def text_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont) -> float:
     box = draw.textbbox((0, 0), text, font=font)
     return box[2] - box[0]
@@ -110,13 +151,20 @@ def fit_font(
     font_path: Path | None = None,
     weight: int = 700,
     min_size: int = 40,
+    font_factory=None,
 ) -> ImageFont.FreeTypeFont:
-    """Largest loaded font (down to min_size) whose rendered text fits max_width."""
+    """Largest loaded font (down to min_size) whose rendered text fits max_width.
+
+    ``font_factory`` defaults to :func:`load_font` (bundled Noto Sans SC);
+    pass :func:`load_serif_font` for the Chinese display titles. The factory is
+    called as ``factory(size, weight)`` and takes precedence over ``font_path``.
+    """
+    factory = font_factory or (lambda size, w: load_font(size, w, font_path))
     size = start_size
-    font = load_font(size, weight, font_path)
+    font = factory(size, weight)
     while size > min_size and text_width(draw, text, font) > max_width:
         size -= 2
-        font = load_font(size, weight, font_path)
+        font = factory(size, weight)
     return font
 
 
@@ -421,16 +469,21 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
     d.text((left_x + 32, 146), badge_text, font=font_badge, fill=WHITE)
 
     # Titles. The official Chinese name is long; split on the middle dot into
-    # two hierarchy lines and auto-fit the Latin line to the left column.
+    # two hierarchy lines and auto-fit the Latin line to the left column. The
+    # two Chinese display lines render in Noto Serif SC (Song face) at heavy
+    # weights for the museum-poster mood; the English wordmark stays Sans.
     zh_parts = [p.strip() for p in title_zh.split("·") if p.strip()]
     if len(zh_parts) == 2:
-        font_title = fit_font(d, zh_parts[0], 176, text_max_w, font_path)
+        font_title = fit_font(d, zh_parts[0], 176, text_max_w, weight=900,
+                              font_factory=load_serif_font)
         d.text((left_x - 6, 232), zh_parts[0], font=font_title, fill=INK)
-        font_title_2 = fit_font(d, zh_parts[1], 132, text_max_w, font_path)
+        font_title_2 = fit_font(d, zh_parts[1], 132, text_max_w, weight=700,
+                               font_factory=load_serif_font)
         d.text((left_x - 2, 428), zh_parts[1], font=font_title_2, fill=ACCENT_DEEP)
         en_y = 596
     else:
-        font_title = fit_font(d, title_zh, 168, text_max_w, font_path)
+        font_title = fit_font(d, title_zh, 168, text_max_w, weight=900,
+                              font_factory=load_serif_font)
         d.text((left_x - 6, 250), title_zh, font=font_title, fill=INK)
         en_y = 470
     font_title_en = fit_font(d, title_en, 100, text_max_w, font_path)
@@ -444,19 +497,24 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
     # shipped PICO controller haptics (SpatialControllerHapticDriver with
     # the system Vibrator fallback + VIBRATE permission), not a generic
     # "60dp hit area" implementation detail.
+    #
+    # Fixed 2x2 grid instead of greedy inline wrapping: the old flow let the
+    # fourth chip wrap alone onto a second row, leaving a visible hole in the
+    # first row. Columns are anchored at left_x and left_x+500; every pill is
+    # exactly text width + 56 (capped at 480) so the two columns stay aligned.
     chips = ["六幅名画 · 三类谜题", "中英双语 ZH/EN", "全程离线 Offline", "手柄震动反馈"]
-    cx = left_x
-    cy = max(900, sub_end + 36)
-    for chip in chips:
-        cw = int(text_width(d, chip, font_chip)) + 56
-        ch = 72
-        if cx + cw > 1180:
-            cx = left_x
-            cy += 92
-        rounded_pill(d, (cx, cy, cx + cw, cy + ch), fill=(255, 255, 255, 235),
+    chip_col_x = (left_x, left_x + 500)
+    chip_y = max(900, sub_end + 36)
+    chip_h = 72
+    for index, chip in enumerate(chips):
+        col = index % 2
+        row = index // 2
+        cx = chip_col_x[col]
+        cy = chip_y + row * 92
+        cw = min(480, int(text_width(d, chip, font_chip)) + 56)
+        rounded_pill(d, (cx, cy, cx + cw, cy + chip_h), fill=(255, 255, 255, 235),
                      outline=(214, 226, 224, 255), width=2, radius=36)
         d.text((cx + 28, cy + 16), chip, font=font_chip, fill=INK)
-        cx += cw + 24
 
     d.text((left_x, 1300), "github.com/Boulea7/meme-museum-xr  ·  抽象名画馆 · 黄团修复师",
            font=font_footer, fill=INK_MUTED)
@@ -469,10 +527,15 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
     )
     rounded_frame(canvas, shot, frame_box, radius=44)
 
-    # Small floating caption under the frame.
+    # Small floating caption under the frame. The pill width follows the measured
+    # text width and the whole pill is centred on the glass frame's centre x
+    # (frame_box x centre = (1230 + 2420) / 2 = 1825), not hard-coded left.
+    cap_text = "修复台 · 找黄团"
     cap_font = load_font(34, 600, font_path)
-    rounded_pill(d, (1230, 1110, 1760, 1180), fill=ACCENT + (235,), radius=35)
-    d.text((1262, 1126), "修复台 · 找黄团", font=cap_font, fill=WHITE)
+    cap_w = int(text_width(d, cap_text, cap_font)) + 64
+    cap_x0 = 1825 - cap_w // 2
+    rounded_pill(d, (cap_x0, 1110, cap_x0 + cap_w, 1180), fill=ACCENT + (235,), radius=35)
+    d.text((cap_x0 + 32, 1126), cap_text, font=cap_font, fill=WHITE)
 
     return canvas.convert("RGB")
 
@@ -501,27 +564,35 @@ def make_square_poster(icon: Image.Image | None, font_path: Path | None,
     add_glows(canvas)
     d = ImageDraw.Draw(canvas)
     if icon is not None:
-        icon = cover_fit(icon.convert("RGBA"), 440, 440)
-        mask = Image.new("L", (440, 440), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, 440, 440), radius=100, fill=255)
-        # Soft shadow under icon.
+        # R1001 circle master: the store icon already carries the inscribed
+        # circle artwork, so mask it with a perfect ellipse (not the old
+        # radius-100 rounded square) and enlarge to 520 px pasted at (252,120)
+        # so its centre lands on the canvas centre (512, 380).
+        icon_size = 520
+        icon = cover_fit(icon.convert("RGBA"), icon_size, icon_size)
+        mask = Image.new("L", (icon_size, icon_size), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, icon_size, icon_size), fill=255)
+        # Soft shadow under the circle (slightly offset down).
         sh = Image.new("RGBA", (SQUARE, SQUARE), (0, 0, 0, 0))
         sd = ImageDraw.Draw(sh)
-        sd.rounded_rectangle((292, 190, 732, 630), radius=100, fill=(36, 60, 58, 80))
+        sd.ellipse((252, 146, 772, 666), fill=(36, 60, 58, 80))
         sh = sh.filter(ImageFilter.GaussianBlur(30))
         canvas.alpha_composite(sh)
-        canvas.paste(icon, (292, 150), mask)
+        canvas.paste(icon, (252, 120), mask)
     title_max_w = 940
     zh_parts = [p.strip() for p in title_zh.split("·") if p.strip()]
     if len(zh_parts) == 2:
-        font_zh_1 = fit_font(d, zh_parts[0], 118, title_max_w, font_path)
-        font_zh_2 = fit_font(d, zh_parts[1], 118, title_max_w, font_path)
+        font_zh_1 = fit_font(d, zh_parts[0], 118, title_max_w, weight=900,
+                            font_factory=load_serif_font)
+        font_zh_2 = fit_font(d, zh_parts[1], 118, title_max_w, weight=700,
+                            font_factory=load_serif_font)
         d.text((SQUARE / 2, 706), zh_parts[0], font=font_zh_1, fill=INK, anchor="mm")
         d.text((SQUARE / 2, 838), zh_parts[1], font=font_zh_2, fill=ACCENT_DEEP, anchor="mm")
         en_center_y = 958
         en_start = 58
     else:
-        font_title = fit_font(d, title_zh, 118, title_max_w, font_path)
+        font_title = fit_font(d, title_zh, 118, title_max_w, weight=900,
+                              font_factory=load_serif_font)
         d.text(((SQUARE - text_width(d, title_zh, font_title)) / 2, 760),
                 title_zh, font=font_title, fill=INK)
         en_center_y = 905
@@ -555,8 +626,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--title-en", default="Meme Museum: Blob Restorer", help="English title")
     parser.add_argument(
         "--subtitle",
-        default="六幅被玩坏的世界名画，三类空间谜题：找黄团、排顺序、拼碎片。"
-        "PICO Spatial 离线可玩，中英双语，存档只留在本机。",
+        default=DEFAULT_SUBTITLE,
     )
     parser.add_argument("--caption", default="修复台 · 找出藏在名画里的黄团")
     parser.add_argument("--caption-en", default="Restore six meme paintings with three puzzle types")
