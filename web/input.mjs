@@ -25,6 +25,9 @@ export function createInputController({
   onFirstGesture, // () => void (audio unlock)
   dwellMs = DWELL.defaultMs,
   reducedMotion = false,
+  // Spatial/controller-host context: keep a small idle ray dot visible at the
+  // last pointer position even when no station is hovered (the PICO ray).
+  persistentRing = false,
 } = {}) {
   const dwell = createDwell({ dwellMs, leaveDecayMs: DWELL.leaveDecayMs });
   let enabled = true;
@@ -72,7 +75,11 @@ export function createInputController({
       canvas.style.cursor = id >= 0 ? 'pointer' : '';
     }
     if (id >= 0) positionRing(x, y);
-    setRingVisible(id >= 0 && !pointer.dragging);
+    ringEl?.classList.toggle('hovering', id >= 0);
+    ringEl?.classList.toggle('idle', persistentRing && id < 0);
+    // The persistent idle ray dot follows the pointer even over empty space.
+    if (persistentRing && id < 0) positionRing(x, y);
+    setRingVisible(persistentRing ? !pointer.dragging : (id >= 0 && !pointer.dragging));
   }
 
   function onPointerMove(e) {
@@ -107,6 +114,21 @@ export function createInputController({
     pointer.startY = pointer.lastY = e.clientY;
     pointer.id = e.pointerId;
     try { canvas.setPointerCapture?.(e.pointerId); } catch { /* noop */ }
+    // Immediate ray hit on press: controller rays and CDP/automation often
+    // dispatch press without a preceding hover move. Arm the hover/dwell state
+    // and snap the ring to the hit station right away; the pointerup
+    // activation path below is unchanged.
+    const hitId = enabled ? pick(e.clientX, e.clientY) : -1;
+    if (hitId >= 0) {
+      hovered = hitId;
+      lastDwellConfirm = -1;
+      dwell.setTarget(`station-${hitId}`);
+      onHover?.(hitId);
+      positionRing(e.clientX, e.clientY);
+      ringEl?.classList.add('hovering');
+      ringEl?.classList.remove('idle');
+      setRingVisible(true);
+    }
   }
 
   function onPointerUp(e) {
@@ -141,6 +163,7 @@ export function createInputController({
     hovered = -1;
     dwell.setTarget(null);
     onHover?.(-1);
+    ringEl?.classList.remove('hovering', 'idle');
     setRingVisible(false);
     canvas.style.cursor = '';
   }

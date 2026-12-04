@@ -9,7 +9,7 @@ import {
   restartPainting, hasProgress,
   restoredCount, totalStars, parseSave, completePainting, patchPuzzleState,
 } from './state.mjs';
-import { translate, resolveLocale, formatDate } from './i18n.mjs';
+import { translate, resolveLocale, formatDate, titleHintKey } from './i18n.mjs';
 import {
   getMemeMuseumHost,
   createHostStorageAdapter,
@@ -35,6 +35,13 @@ const params = new URLSearchParams(location.search);
 const host = getMemeMuseumHost(globalThis);
 const storage = host ? createHostStorageAdapter(host) : createLocalStorageAdapter(globalThis);
 const systemReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+// PICO host WebView and coarse-pointer (touch/controller-ray) contexts present
+// a persistent ray dot and the controller title hint; desktop mouse keeps the
+// keyboard manual and the hover-only dwell ring.
+const coarsePointer = typeof window.matchMedia === 'function'
+  && window.matchMedia('(pointer: coarse)').matches;
+const spatialHost = Boolean(host) || Boolean(coarsePointer);
+document.body.classList.toggle('spatial-host', spatialHost);
 
 // --- Save / locale ---------------------------------------------------------
 const loaded = loadGame(storage);
@@ -183,7 +190,7 @@ function applyStaticI18n() {
   $('title-name').textContent = t('app.title');
   $('title-sub').textContent = t('app.subtitle');
   $('title-foot').textContent = t('title.foot');
-  $('title-keyboard').textContent = t('hint.keyboard');
+  $('title-keyboard').textContent = t(titleHintKey({ hasHost: Boolean(host), coarsePointer }));
   $('btn-lang').textContent = t('lang.toggle');
   $('btn-title-lang').textContent = t('lang.toggle');
   mapEntranceLabel.textContent = t('gallery.entrance');
@@ -870,6 +877,7 @@ input = createInputController({
   ringEl: $('dwell-ring'),
   dwellMs: state.settings.dwellMs,
   reducedMotion: state.settings.reducedMotion,
+  persistentRing: spatialHost,
   pick: (x, y) => museum?.pick?.(x, y) ?? -1,
   onHover: (id) => museum?.setHover?.(id),
   onActivate: (id) => chooseStation(id),

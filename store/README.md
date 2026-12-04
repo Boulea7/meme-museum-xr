@@ -93,6 +93,26 @@ script writes `poster-2560x1440.jpg`, a captioned `detail-1.jpg` and
 pixel dimensions. Titles auto-fit the left column / square width; the square
 poster embeds the current `store/icon-1024.jpg`.
 
+The wide poster's four chips are player-facing selling points:
+`六幅名画 · 三类谜题`, `中英双语 ZH/EN`, `全程离线 Offline`, and
+`手柄震动反馈` (the last one describes the shipped PICO controller haptic
+path — `SpatialControllerHapticDriver` with the system Vibrator fallback and
+the `VIBRATE` permission — not an internal hit-area metric). When
+regenerating the posters from a fresh capture, always write to a temporary
+`--out-dir` and copy back only the two posters: the script also writes a
+captioned `detail-1.jpg` there, and that variant must never replace the raw
+pipeline-produced `store/detail-1.jpg` (see the CDP pipeline section below):
+
+```sh
+OUT=$(mktemp -d /tmp/mm-poster-XXXXXX)
+~/Developer/Personal/vibelab-starter/.venv/bin/python -I tools/make_poster.py \
+  --screenshot store/detail-3.jpg --out-dir "$OUT"
+cp "$OUT/poster-2560x1440.jpg" "$OUT/square-poster-1024.jpg" store/
+```
+
+The generator only needs Pillow (the vibelab-starter venv has it); its status
+line prints absolute output paths when `--out-dir` is outside the repo.
+
 The screenshot frame uses **contain fit** (2026-12-04 crop fix): the whole
 screenshot is scaled to fit inside the glass frame and centred, so UI edges are
 never cropped — the earlier cover-crop cut the left edge of the find-puzzle

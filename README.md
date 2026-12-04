@@ -115,9 +115,9 @@ npm test
 （纯核心 2700 tick + 完整 app/mini-DOM 控制器约 56 虚拟分钟），断言无异常、
 状态不变量、所有集合上限、存档往返相等与定时器清空，驱动墙钟 < 0.2 s。
 
-当前 **117 个 Web 测试全部通过**（`node --test test/*.test.mjs`，Node ≥ 20；
+当前 **125 个 Web 测试全部通过**（`node --test test/*.test.mjs`，Node ≥ 20；
 数量随用例增长，以 `npm test` 输出为准），覆盖：存档 schema / 迁移 / 损坏备份、
-i18n 键 parity（zh/en 各 233 键）与 zh-CN 默认、dwell 状态机、三类谜题核心（椭圆命中与 600 ms  dwell、洗牌可解性与吸附、
+i18n 键 parity（zh/en 各 234 键）与 zh-CN 默认、dwell 状态机、三类谜题核心（椭圆命中与 600 ms  dwell、洗牌可解性与吸附、
 序列顺序与错误记录）、碎片坐标约定（板边单位 vs 格子锚点）与 `artW` 半径、程序化涂鸦
 几何与画中编辑点对齐、黄团动画时钟、分享卡数据、目录 / 素材接线与音频图节点释放，
 以及 `web/host.mjs` 的桥特性检测、locale 归一化、宿主存储适配器与 `hostVibrate` 钳制
@@ -126,7 +126,10 @@ i18n 键 parity（zh/en 各 233 键）与 zh-CN 默认、dwell 状态机、三�
 刷新（zh→en DOM 断言）、60 px 热区与 `--hit` / `--text-scale` 样式契约等用例；
 稳定性专项新增 45 分钟确定性浸泡（`test/soak-simulation.test.mjs`，两层）、
 谜题视图定时器袋清理（`test/timer-bag.test.mjs`，4 用例）与存档边界谜题数组
-封顶/过滤（`test/state.test.mjs` 新增 2 用例）。
+封顶/过滤（`test/state.test.mjs` 新增 2 用例）；商店物料轮次另增证书面板
+1280×720 布局契约（`test/layout-contract.test.mjs`，5 用例）、CDP 采集 QA
+真实时长 seam（`test/qa-capture-seam.test.mjs`，2 用例）与
+`titleHintKey` 手柄/触屏/键鼠上下文选择（`test/i18n.test.mjs` 新增 1 用例）。
 Android 侧另有 **26 个 Kotlin JVM 单测**（无 Robolectric）：
 `bridge/MemeMuseumHostBridgeTest`（14 个，key 校验、128 字符边界、256 KiB 上限、
 100 ms 震动上限与故障兜底）、`bridge/HapticCuePolicyTest`（脉冲时长钳制）、
@@ -134,10 +137,12 @@ Android 侧另有 **26 个 Kotlin JVM 单测**（无 Robolectric）：
 `web/DownloadExecutorTest`（下载守护线程命名/守护属性与 shutdown 生命周期，2 个）与
 `platform/ManifestPermissionTest`（断言 `VIBRATE` 已声明且无 `INTERNET`）。
 Vibe Lab 自检器 `tools/test_vibelab_check.py` 自带 **44 个 Python unittest**；
-`tools/test_make_icon.py` 另有 **22 个图标几何与 CLI 用例（依赖 Pillow）**。
+`tools/test_make_icon.py` 另有 **22 个图标几何与 CLI 用例（依赖 Pillow）**，
+`tools/test_store_jpeg.py` 新增 **5 个商店 JPEG 确定性转换用例（依赖 Pillow）**。
 `python3 -I -m unittest discover -s tools` 在装有 Pillow 的环境（CI 与
-`store/README.md` 记载的 Pillow venv）共收集并运行 **66 个测试、全部通过**；
-系统 Python 未装 Pillow 时 22 个图标用例自动跳过，44 个检查器用例仍全部通过。
+`store/README.md` 记载的 Pillow venv）共收集并运行 **71 个测试、全部通过**；
+系统 Python 未装 Pillow 时 27 个 Pillow 用例（22 图标 + 5 JPEG）自动跳过，
+44 个检查器用例仍全部通过。
 
 ## Android 宿主与 Vibe Lab 构建
 

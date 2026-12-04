@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DICT, LOCALES, resolveLocale, translate, keyParity, formatDuration, formatDate } from '../web/i18n.mjs';
+import { DICT, LOCALES, resolveLocale, translate, keyParity, formatDuration, formatDate, titleHintKey } from '../web/i18n.mjs';
 import { PAINTINGS } from '../web/catalog.mjs';
 
 test('both locales exist and zh is the default dictionary', () => {
@@ -34,12 +34,26 @@ test('all GDD section 14 core keys are present', () => {
     'hud.hint', 'hud.map', 'hud.archive', 'hud.pause',
     'blob.greeting', 'blob.giggle', 'blob.oops',
     'cert.title', 'cert.no', 'cert.all', 'archive.title', 'archive.empty',
-    'toast.saved', 'legal.credits', 'xr.enter', 'hint.keyboard',
+    'toast.saved', 'legal.credits', 'xr.enter', 'hint.keyboard', 'hint.controller',
   ];
   for (const key of required) {
     assert.ok(DICT['zh-CN'][key], `zh missing ${key}`);
     assert.ok(DICT['en-US'][key], `en missing ${key}`);
   }
+});
+
+test('titleHintKey selects the controller copy only for host or coarse-pointer contexts', () => {
+  // Plain desktop browser (no injected host, fine pointer) keeps the mouse manual.
+  assert.equal(titleHintKey(), 'hint.keyboard');
+  assert.equal(titleHintKey({ hasHost: false, coarsePointer: false }), 'hint.keyboard');
+  // The PICO Android WebView injects the four-method host bridge.
+  assert.equal(titleHintKey({ hasHost: true, coarsePointer: false }), 'hint.controller');
+  // A touch / controller-ray coarse pointer without the host also gets it.
+  assert.equal(titleHintKey({ hasHost: false, coarsePointer: true }), 'hint.controller');
+  assert.equal(titleHintKey({ hasHost: true, coarsePointer: true }), 'hint.controller');
+  // The controller strings exist in both locales and describe shipped inputs.
+  assert.match(DICT['zh-CN']['hint.controller'], /手柄射线/);
+  assert.match(DICT['en-US']['hint.controller'], /Controller ray/);
 });
 
 test('interpolation replaces {vars} and missing keys fall back to the key', () => {

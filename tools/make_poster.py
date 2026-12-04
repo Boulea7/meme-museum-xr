@@ -440,8 +440,11 @@ def make_wide_poster(screenshot: Image.Image | None, font_path: Path | None,
     sub_end = draw_text_block(d, subtitle, (left_x, 700), font_sub, INK_SECONDARY,
                               max_width=1020, line_gap=14)
 
-    # Feature chips (Meme Museum feature set).
-    chips = ["六幅名画 · 三类谜题", "中英双语 ZH/EN", "全程离线 Offline", "60dp 热区"]
+    # Feature chips (Meme Museum feature set). The fourth chip sells the
+    # shipped PICO controller haptics (SpatialControllerHapticDriver with
+    # the system Vibrator fallback + VIBRATE permission), not a generic
+    # "60dp hit area" implementation detail.
+    chips = ["六幅名画 · 三类谜题", "中英双语 ZH/EN", "全程离线 Offline", "手柄震动反馈"]
     cx = left_x
     cy = max(900, sub_end + 36)
     for chip in chips:
@@ -598,7 +601,10 @@ def main(argv: list[str] | None = None) -> int:
             size_ok = check.size == expected_size
         size_ok = size_ok and nbytes <= MAX_JPG_BYTES
         ok = ok and size_ok
-        print(f"[{'ok' if size_ok else 'FAIL'}] {path.relative_to(root)} "
+        # --out-dir may be a temp directory outside the repo (the documented
+        # poster-only regeneration flow); fall back to the absolute path.
+        display = path.relative_to(root) if path.is_relative_to(root) else path
+        print(f"[{'ok' if size_ok else 'FAIL'}] {display} "
               f"{expected_size[0]}x{expected_size[1]} JPEG {nbytes // 1024} KiB (limit 5 MiB)")
     if not ok:
         print("ERROR: poster pipeline verification failed.", file=sys.stderr)

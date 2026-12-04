@@ -201,6 +201,9 @@ export const DICT = {
     'error.contextRestored': '图形上下文已恢复，正在重新载入…',
     'title.foot': 'MIT 代码许可 · 公有领域名画 · CC0 素材',
     'hint.keyboard': '鼠标移动=注视 · 单击=捏合 · 拖拽=环视 · 1–6 选站 · H 提示 · Esc 菜单',
+    // PICO controller / touch context (host bridge or coarse pointer): the
+    // title hint must describe the real ray+trigger input, not a mouse manual.
+    'hint.controller': '手柄射线指向 · 扳机确认/抓放 · 拖拽环视 · Menu 暂停 · 1–6 选站 · 震动反馈',
     // --- Puzzle stage / reward loop (milestone: puzzles + mascot) ---
     'p1.artist': '列奥纳多·达·芬奇',
     'p1.year': '约 1503–1519',
@@ -447,6 +450,7 @@ export const DICT = {
     'error.contextRestored': 'Graphics context restored; reloading…',
     'title.foot': 'MIT code license · Public-domain paintings · CC0 assets',
     'hint.keyboard': 'Move mouse = gaze · Click = pinch · Drag = look around · 1–6 stations · H hint · Esc menu',
+    'hint.controller': 'Controller ray = gaze · Trigger = confirm/grab · Drag to look · Menu = pause · 1–6 stations · Haptics',
     // --- Puzzle stage / reward loop (milestone: puzzles + mascot) ---
     'p1.artist': 'Leonardo da Vinci',
     'p1.year': 'c. 1503–1519',
@@ -548,4 +552,14 @@ export function formatDate(iso, locale = DEFAULT_LOCALE) {
   } catch {
     return d.toISOString().slice(0, 10);
   }
+}
+
+// Select the title-screen control hint from the runtime context. The Android
+// Vibe Lab host injects MemeMuseumHost on the PICO WebView (hasHost); a
+// coarse-pointer device (touch / controller ray) also gets the controller
+// copy. Plain desktop mouse stays on the keyboard/mouse manual. The controller
+// string only describes shipped input (ray + trigger + drag + Menu + haptics);
+// it never claims hand tracking or eye gaze.
+export function titleHintKey({ hasHost = false, coarsePointer = false } = {}) {
+  return hasHost || coarsePointer ? 'hint.controller' : 'hint.keyboard';
 }

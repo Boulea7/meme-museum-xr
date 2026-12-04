@@ -59,6 +59,13 @@ test('DOM smoke: title → start → first find puzzle → progress changes afte
   // (They are created at module scope, before any click.)
   assert.equal($('station-dock').querySelectorAll('.dock-btn').length, 6);
 
+  // Default mini-DOM environment has no MemeMuseumHost and a fine pointer, so
+  // the title hint stays the desktop mouse/keyboard manual (Item 2 fallback).
+  const titleHint = $('title-keyboard').textContent;
+  assert.ok(titleHint.includes('鼠标'), `desktop hint should mention 鼠标: ${titleHint}`);
+  assert.ok(titleHint.includes('Esc'), `desktop hint should mention Esc: ${titleHint}`);
+  assert.equal(doc.body.classList.contains('spatial-host'), false, 'no spatial-host class on desktop fallback');
+
   // --- 2. Click the real Start button (wired by app.mjs) -------------------
   $('btn-start').click();
 
