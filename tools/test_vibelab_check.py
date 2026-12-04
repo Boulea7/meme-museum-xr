@@ -419,7 +419,7 @@ class FixtureTestCase(unittest.TestCase):
 
     def test_local_properties_untracked_warn_then_tracked_fail(self) -> None:
         lp = self.root / "local.properties"
-        lp.write_text("sdk.dir=/Users/tester/Library/Android/sdk\n", encoding="utf-8")
+        lp.write_text("sdk.dir=/opt/android-sdk\n", encoding="utf-8")
         rep = self.run_check()
         warns = messages(rep, "forbidden", "WARN")
         self.assertTrue(any("local.properties" in m for m in warns), msg=str(warns))
