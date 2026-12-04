@@ -374,7 +374,7 @@ corrupt-save backup); zh-CN is the default language with full en-US parity
 (`?lang=en` / `?lang=zh`).
 
 Run it with `python3 -m http.server 8080 --bind 127.0.0.1 --directory web` and
-open <http://127.0.0.1:8080/> (or `npm run serve`). Tests: `npm test` — 117
+open <http://127.0.0.1:8080/> (or `npm run serve`). Tests: `npm test` — 157
 `node:test` cases covering the DOM-free logic cores, i18n parity (244 keys per
 locale), save schema, download protocol, guide geometry, counter language refresh
 and the 60 px hit-area / text-scale CSS contract, plus a deterministic 45-minute
