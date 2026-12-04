@@ -74,7 +74,7 @@ export function guidePathPoints(painting) {
 export function createSequenceView({
   root, painting, t, audio, getLang = () => 'zh-CN',
   initialStep = 0, initialLit = [], dwellMs = DWELL.defaultMs,
-  reducedMotion = false, onPatch, onProgress, onComplete, onActivity, onWrongAttempt, haptic,
+  reducedMotion = false, onPatch, onProgress, onComplete, onActivity, onWrongAttempt, haptic, say,
 } = {}) {
   const logic = createSequenceLogic(painting, { initialStep, initialLit });
   const dwell = createDwell({ dwellMs, leaveDecayMs: DWELL.leaveDecayMs });
@@ -218,6 +218,9 @@ export function createSequenceView({
       wrongMarker(id);
       audio?.oops?.();
       haptic?.(10);
+      // Spoken/subtitle coaching for the wrong-order branch (onboarding §6):
+      // the line explicitly says wrong presses never cost stars.
+      say?.(t('blob.oops.sequence'), 2600);
       onActivity?.();
       onPatch?.({ step: logic.step, lit: [...logic.state.lit] });
       // Free teaching cue (GDD §6 layer 4): pulse the next target, stronger

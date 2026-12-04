@@ -130,7 +130,7 @@ export function solveTiles(state) {
 export function createTilesView({
   root, painting, t, audio, getLang = () => 'zh-CN',
   initialLocked = [], reducedMotion = false, haptic,
-  onPatch, onProgress, onComplete, onActivity, onStuckHint,
+  onPatch, onProgress, onComplete, onActivity, onStuckHint, say,
 } = {}) {
   const { cols, rows } = painting.grid;
   const cellAr = (painting.art.w / cols) / (painting.art.h / rows);
@@ -452,6 +452,7 @@ export function createTilesView({
       if (piece) placeFree(piece, d.tileId, { col: clampedCol, row: clampedRow });
       d.ghost?.remove();
       drag = null;
+      say?.(t('blob.oops.tiles'), 2600);
       const streak = (wrongStreak.get(d.tileId) ?? 0) + 1;
       wrongStreak.set(d.tileId, streak);
       if (streak >= 3) {
@@ -545,6 +546,7 @@ export function createTilesView({
         positions: { ...(result.state.positions ?? {}), [tileId]: { col, row } },
       };
       placeFree(piece, tileId, { col, row });
+      say?.(t('blob.oops.tiles'), 2600);
       const streak = (wrongStreak.get(tileId) ?? 0) + 1;
       wrongStreak.set(tileId, streak);
       if (streak >= 3) {

@@ -190,3 +190,32 @@ test('language toggle re-renders the new guide strings in English', () => {
     '重看引导',
   );
 });
+
+test('clicking the big p1 blob routes blob.giggle through the subtitle channel', async () => {
+  // The Replay Intro Guide test reset p1's active run (certificate/best stars
+  // kept), so station 1 opens a fresh find view with the guided big marker.
+  const dockButtons = $('station-dock').querySelectorAll('.dock-btn');
+  dockButtons[0].click();
+
+  const stage = $('puzzle-stage-root').querySelector('.puzzle-stage');
+  await waitFor(
+    () => MemeMuseum.qa.stage().open && MemeMuseum.qa.stage().kind === 'find'
+      && stage.querySelector('[data-target-id="p1-big"]'),
+    { label: 'fresh p1 find stage with big marker' },
+  );
+
+  // The rewritten find hint interpolates the default 600 ms dwell as 0.6 s.
+  const hintLine = stage.querySelector('[data-role="hintline"]').textContent;
+  assert.ok(hintLine.includes('0.6'), `dwell interpolation missing: ${hintLine}`);
+  assert.ok(hintLine.includes('圆环填满'), `new find hint copy missing: ${hintLine}`);
+
+  const big = stage.querySelector('[data-target-id="p1-big"]');
+  big.click();
+
+  await waitFor(
+    () => $('subtitle-text').textContent.includes('嘻嘻嘻，被你找到啦'),
+    { timeout: 3000, label: 'blob.giggle subtitle after big-blob click' },
+  );
+  // The same line is mirrored to the aria-live announce region (full key copy).
+  assert.equal($('announce').textContent, translate('zh-CN', 'blob.giggle'));
+});

@@ -163,6 +163,32 @@ test('pause suspends script timers and resume re-renders the current phase', () 
   assert.equal(layer.classList.contains('active'), false);
 });
 
+test('p1.blobLine1 is spoken exactly once across pause/resume cue re-runs', () => {
+  const h = setupDirector();
+  const { director, timers, calls } = h;
+  const line1Calls = () => calls.say.filter(([key]) => key === 'p1.blobLine1');
+
+  director.start();
+  director.notifyStation(0);
+  timers.runNext(); // 620 ms station cue -> applyStationCue says line 1
+  assert.equal(line1Calls().length, 1);
+
+  // Pause clears the script timers; resume re-runs the station cue via
+  // renderCurrentAfterResume -> arm(applyStationCue, 0). The guard must keep
+  // the line from being repeated (review P15).
+  director.setPaused(true);
+  director.setPaused(false);
+  timers.runNext();
+  assert.equal(line1Calls().length, 1, 'pause/resume must not re-say p1.blobLine1');
+
+  // A full guide restart resets the guard and may say the line again.
+  director.start();
+  director.notifyStation(0);
+  timers.runNext();
+  assert.equal(line1Calls().length, 2, 'a new guide run may cue line 1 once more');
+  director.cancel();
+});
+
 test('cancel tears down cues without calling onFinish', () => {
   const h = setupDirector();
   const { director, calls, layer } = h;

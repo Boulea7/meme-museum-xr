@@ -437,7 +437,11 @@ function applySettingPatch(patch) {
   state = updateSettings(state, patch);
   audio.setVolumes(state.settings);
   if (patch.reducedMotion !== undefined) museum?.setReducedMotion?.(patch.reducedMotion);
-  if (patch.dwellMs !== undefined) input?.setDwellMs?.(patch.dwellMs);
+  if (patch.dwellMs !== undefined) {
+    input?.setDwellMs?.(patch.dwellMs);
+    // The find hint interpolates the dwell seconds; re-render it live.
+    puzzleStage?.refreshHint?.();
+  }
   persist();
   syncSettingsUI();
 }
@@ -959,6 +963,13 @@ puzzleStage = createPuzzleStage({
     noteActivity();
   },
   onViewCert: () => openCollection('certs'),
+  // Puzzle-view speech (blob giggle on the big blob, wrong-order/spot oops):
+  // route through the same subtitle + screen-reader announce channel as the
+  // guide and success lines.
+  onSayText: (text, ms = 4200) => {
+    showSubtitle(text, ms);
+    announce(text);
+  },
 });
 
 rewardPanel = createRewardPanel({

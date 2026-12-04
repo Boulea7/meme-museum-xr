@@ -244,6 +244,11 @@ export function createGuideDirector(deps = {}) {
   let phase = 'idle';
   let stationIndex = -1;
   let secondLineShown = false;
+  // The p1 first-station line (p1.blobLine1) must be spoken exactly once per
+  // station entry: pause/resume re-runs applyStationCue via
+  // renderCurrentAfterResume and used to repeat the line (review P15).
+  // Reset on guide start and on every notifyStation.
+  let stationLine1Shown = false;
   const timerIds = new Set();
   // External DOM nodes that currently carry guide classes: node -> Set(class).
   const marked = new Map();
@@ -312,8 +317,12 @@ export function createGuideDirector(deps = {}) {
       mark(el, 'guide-focus-target');
     }
     onStationCue(stationIndex);
-    // GDD §3.2 0:20–0:30 line for the scripted first station.
-    if (stationIndex === 0) say('p1.blobLine1', 11000);
+    // GDD §3.2 0:20–0:30 line for the scripted first station. Guarded by
+    // stationLine1Shown so a pause/resume cue re-run does not re-say it.
+    if (stationIndex === 0 && !stationLine1Shown) {
+      stationLine1Shown = true;
+      say('p1.blobLine1', 11000);
+    }
   }
 
   function enterSecondPulse() {
@@ -378,6 +387,7 @@ export function createGuideDirector(deps = {}) {
       phase = 'gallery';
       stationIndex = -1;
       secondLineShown = false;
+      stationLine1Shown = false;
       overlay?.setActive?.(true);
       overlay?.setPaused?.(false);
       enterGallery();
@@ -389,6 +399,7 @@ export function createGuideDirector(deps = {}) {
       clearTimers();
       unmarkAll();
       stationIndex = Number.isInteger(i) ? i : -1;
+      stationLine1Shown = false;
       phase = 'station';
       overlay?.hidePointer?.();
       // Let the 0.25–0.46 s white teleport flash / glide settle before the

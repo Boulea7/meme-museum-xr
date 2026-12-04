@@ -51,7 +51,7 @@ function createRestoredView({ root, painting, t, onReplay, onViewCert }) {
 export function createPuzzleStage({
   root, t, getLocale, getState, audio,
   onPatch, onActivity, onWrongAttempt, onViewComplete, onCommitRestored,
-  onHintButton, onClose, onReplay, onViewCert, haptic,
+  onHintButton, onClose, onReplay, onViewCert, haptic, onSayText,
 } = {}) {
   const stage = el('section', 'puzzle-stage', { id: 'puzzle-stage', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'stage-title', hidden: 'hidden' });
   stage.innerHTML = `
@@ -85,6 +85,18 @@ export function createPuzzleStage({
   const restoringText = stage.querySelector('[data-role="restoring-text"]');
   const hintLineEl = stage.querySelector('[data-role="hintline"]');
   const hintBtn = stage.querySelector('[data-role="hint"]');
+  const closeBtn = stage.querySelector('[data-role="close"]');
+
+  // The header buttons ship with English static fallback aria labels in the
+  // markup; refresh them from the active dictionary (hint label + (H) shortcut
+  // suffix, close label) so zh/en switching and the initial mount localise.
+  function refreshAriaLabels() {
+    const hintLabel = t('hud.hint');
+    hintBtn.setAttribute('aria-label', `${hintLabel} (H)`);
+    hintBtn.setAttribute('title', `${hintLabel} (H)`);
+    closeBtn.setAttribute('aria-label', t('common.close'));
+  }
+  refreshAriaLabels();
 
   let currentIndex = -1;
   let view = null;
@@ -142,11 +154,16 @@ export function createPuzzleStage({
 
   function setHintLine(kind) {
     if (kind === 'find') {
-      hintLineEl.textContent = t('stage.findHint');
+      // The dwell seconds are live from settings (default 600 ms -> 0.6 s);
+      // app.mjs calls refreshHint() after the dwell slider changes.
+      const dwellSec = ((getState?.()?.settings?.dwellMs ?? 600) / 1000).toFixed(1);
+      hintLineEl.textContent = t('stage.findHint', { dwell: dwellSec });
       hintLineEl.hidden = false;
       hintLineEl.classList.remove('is-faded');
     } else if (kind === 'sequence') {
-      hintLineEl.textContent = t('stage.sequenceHint');
+      // {total} is the station's lamp count: p2 has five lights, p4 three.
+      const total = currentIndex >= 0 ? PAINTINGS[currentIndex].targets : 0;
+      hintLineEl.textContent = t('stage.sequenceHint', { total });
       hintLineEl.hidden = false;
       hintLineEl.classList.remove('is-faded');
     } else {
@@ -155,6 +172,17 @@ export function createPuzzleStage({
       hintLineEl.hidden = true;
       hintLineEl.classList.remove('is-faded');
     }
+  }
+
+  // Re-render the hint line + header aria labels without remounting the view.
+  // Used after settings changes (dwell time) and by the language switch.
+  function refreshHint() {
+    refreshAriaLabels();
+    if (currentIndex < 0) return;
+    const kind = PAINTINGS[currentIndex].kind;
+    const wasFaded = hintLineEl.classList.contains('is-faded');
+    setHintLine(kind);
+    if (wasFaded) hintLineEl.classList.add('is-faded');
   }
 
   function setHintEnabled(enabled) {
@@ -198,6 +226,7 @@ export function createPuzzleStage({
     stage.querySelector('[data-role="title"]').textContent = t(p.titleKey);
     stage.querySelector('[data-role="author"]').textContent = t(p.authorKey);
     stage.querySelector('[data-role="hint"] .btn-label').textContent = t('hud.hint');
+    refreshAriaLabels();
     restoringText.textContent = t('stage.restoring');
     counterEl.textContent = '';
     dotsEl.innerHTML = '';
@@ -214,6 +243,9 @@ export function createPuzzleStage({
       reducedMotion: reduced,
       dwellMs: getState?.()?.settings?.dwellMs ?? 600,
       haptic,
+      // Views speak through the app subtitle/announce channel (find.mjs's
+      // blob.giggle line and the sequence/tiles wrong-order oops lines).
+      say: (text, ms) => onSayText?.(text, ms),
       onProgress: handleProgress,
       onActivity: () => onActivity?.(),
       onPatch: (patch) => onPatch?.(p.id, patch),
@@ -293,6 +325,7 @@ export function createPuzzleStage({
       stage.querySelector('[data-role="kicker"]').textContent = `${t('stage.title')} · No.${p.no}`;
       restoringText.textContent = t('stage.restoring');
       stage.querySelector('[data-role="hint"] .btn-label').textContent = t('hud.hint');
+      refreshAriaLabels();
       const wasFaded = hintLineEl.classList.contains('is-faded');
       setHintLine(p.kind);
       if (wasFaded) hintLineEl.classList.add('is-faded');
@@ -492,6 +525,7 @@ export function createPuzzleStage({
     update,
     hint,
     setLang,
+    refreshHint,
     setPaused,
     reload: () => { if (currentIndex >= 0) open(currentIndex); },
     qaComplete,

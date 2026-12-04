@@ -33,6 +33,10 @@ test('all GDD section 14 core keys are present', () => {
     'hud.objective.find', 'hud.objective.tiles', 'hud.objective.sequence',
     'hud.hint', 'hud.map', 'hud.archive', 'hud.pause',
     'blob.greeting', 'blob.giggle', 'blob.oops',
+    'blob.oops.sequence', 'blob.oops.tiles',
+    'settings.replayGuide.note', 'gallery.cueStation1',
+    'hud.turnLeft', 'hud.turnRight',
+    'finale.body', 'finale.shareFriend', 'finale.shareSaved', 'share.cta',
     'cert.title', 'cert.no', 'cert.all', 'archive.title', 'archive.empty',
     'toast.saved', 'legal.credits', 'xr.enter', 'hint.keyboard', 'hint.controller',
   ];
@@ -53,7 +57,24 @@ test('titleHintKey selects the controller copy only for host or coarse-pointer c
   assert.equal(titleHintKey({ hasHost: true, coarsePointer: true }), 'hint.controller');
   // The controller strings exist in both locales and describe shipped inputs.
   assert.match(DICT['zh-CN']['hint.controller'], /手柄射线/);
-  assert.match(DICT['en-US']['hint.controller'], /Controller ray/);
+  assert.match(DICT['en-US']['hint.controller'], /controller ray/i);
+  // The rewritten onboarding copy carries the live interpolation slots.
+  assert.match(DICT['zh-CN']['stage.findHint'], /\{dwell\}/);
+  assert.match(DICT['en-US']['stage.findHint'], /\{dwell\}s/);
+  assert.match(DICT['zh-CN']['stage.sequenceHint'], /1 → \{total\}/);
+  assert.match(DICT['en-US']['stage.sequenceHint'], /1 → \{total\}/);
+  assert.equal(
+    translate('zh-CN', 'stage.findHint', { dwell: '0.6' }),
+    '把视线或光标停在小黄团上 0.6 秒，圆环填满就抓住它；也可以直接点击',
+  );
+  assert.equal(
+    translate('en-US', 'stage.sequenceHint', { total: 5 }),
+    "Light them in order 1 → 5 — or follow the painting’s light and brushstrokes",
+  );
+  assert.equal(
+    translate('zh-CN', 'stage.sequenceHint', { total: 3 }),
+    '按序号 1 → 3 点亮；也可以顺着画里的光和笔触找方向',
+  );
 });
 
 test('interpolation replaces {vars} and missing keys fall back to the key', () => {
