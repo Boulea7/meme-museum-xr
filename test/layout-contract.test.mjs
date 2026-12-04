@@ -160,3 +160,23 @@ test('HUD stars line uses --gold-ink #8A5E12 at 700 weight and meets WCAG AA on 
   );
   assert.ok(onWhite >= 4.5, `#8A5E12 on white must reach 4.5:1, got ${onWhite.toFixed(2)}:1`);
 });
+
+test('body.stage-open hides the global HUD #btn-hint because the stage header has its own hint', () => {
+  const block = ruleBlock('body.stage-open #btn-hint');
+  assert.match(block, /display:\s*none/, 'the stage-open hint rule must set display:none');
+  // The rule must key off the same body class puzzle-stage.open toggles.
+  const cssText = css;
+  assert.ok(
+    /body\.classList\.add\('stage-open'\)/.test(readFileSync(path.join(repoRoot, 'web', 'puzzle-stage.mjs'), 'utf8')),
+    'puzzle-stage.open adds body.stage-open',
+  );
+  assert.ok(
+    /body\.classList\.remove\('stage-open'\)/.test(readFileSync(path.join(repoRoot, 'web', 'puzzle-stage.mjs'), 'utf8')),
+    'puzzle-stage.close removes body.stage-open',
+  );
+  // The global button stays in the shipped markup and keeps its H-key route;
+  // only its visibility under stage-open is contracted here.
+  const html = readFileSync(path.join(repoRoot, 'web', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="btn-hint"'), '#btn-hint remains in index.html');
+  assert.ok(cssText.includes('body.stage-open #btn-hint'), 'rule present in style.css');
+});

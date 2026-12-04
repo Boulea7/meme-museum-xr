@@ -791,6 +791,12 @@ body.high-contrast .icon-btn, body.high-contrast .chip-btn { border-color: rgba(
 #puzzle-stage-root, #reward-root, #finale-root { position: static; }
 
 body.stage-open #objective-bar { display: none; }
+/* While a restoration bench is open the stage header carries its own hint
+   button wired to the same useHint path; hiding the global HUD hint button
+   removes the duplicate twin lightbulb (glass P2-11). The keyboard H route
+   and the map/certs/EN/settings/pause HUD controls stay available; the class is
+   removed by puzzle-stage.close() so the button returns in the gallery. */
+body.stage-open #btn-hint { display: none; }
 
 .objective-open-btn {
   display: inline-flex; align-items: center; gap: 6px;

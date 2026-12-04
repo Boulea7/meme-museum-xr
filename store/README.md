@@ -151,7 +151,10 @@ drives the real QA seams and real CDP mouse input:
   gaze-dwell machine cannot confirm a station);
 - `03-find` drives `qa.guideStart()` then station 0 and asserts the
   `.guide-pointer` layout box stays disjoint from the `.stage-hint-line` with
-  a ≥ 4 px gap;
+  a ≥ 4 px gap; it also asserts via `getComputedStyle(#btn-hint).display ===
+  'none'` that the global HUD hint button is hidden under `body.stage-open`
+  (the stage header's own hint button owns the same `useHint` path, so the
+  frame no longer shows two twin lightbulbs);
 - `04-sequence` chooses station 1 and lights three lamps through real
   `Input.dispatchMouseEvent` clicks on the live `.seq-marker.is-next` rects;
 - `05-tiles` chooses station 2, reads the first tray piece and its home cell,

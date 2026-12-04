@@ -18,8 +18,9 @@
 //      frames 08/09 are copied as PNG to docs/media/collection-certs.png and
 //      docs/media/gallery-map.png;
 //   6. runs the layout collision audits (reward vs HUD/dock, dock hit-testing,
-//      reward-next containment, guide-pointer vs hint line) and exits 1 with
-//      rects printed on any violation.
+//      reward-next containment, guide-pointer vs hint line, and the stage-open
+//      hiding of the duplicate global HUD #btn-hint) and exits 1 with rects
+//      printed on any violation.
 //
 // Usage:
 //   node tools/capture_store_shots.mjs                 # all frames + audits
@@ -595,6 +596,21 @@ async function frameFind(ctx) {
     ctx.log(`  AUDIT FAIL guide: ${JSON.stringify(guide)}`);
   } else {
     ctx.log(`  guide audit ok: gap=${guide.gap.toFixed(1)}px pointer=${JSON.stringify(guide.pointer)} hint=${JSON.stringify(guide.hint)}`);
+  }
+  // Glass P2-11: with the bench open the global HUD hint button must be
+  // display:none (the stage header owns the hint action, same useHint path),
+  // so detail-3 no longer shows two twin lightbulbs.
+  const hintDisplay = await page.evalJs(`(() => {
+    const el = document.querySelector('#btn-hint');
+    return el ? getComputedStyle(el).display : 'missing';
+  })()`);
+  const hintHidden = hintDisplay === 'none';
+  audits.push({ frame: '03-find', name: 'global HUD #btn-hint hidden under body.stage-open', ok: hintHidden, detail: { display: hintDisplay } });
+  if (!hintHidden) {
+    ctx.failures.push({ frame: '03-find', check: 'body.stage-open must hide #btn-hint', detail: { display: hintDisplay } });
+    ctx.log(`  AUDIT FAIL hud-hint: getComputedStyle(#btn-hint).display=${hintDisplay}`);
+  } else {
+    ctx.log(`  hud-hint audit ok: #btn-hint display=${hintDisplay} while stage open`);
   }
 }
 
