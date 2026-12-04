@@ -25,7 +25,7 @@ export function createRewardPanel({ root, t, getLocale, audio, onNext, onCollect
   panel.innerHTML = `
     <header class="reward-header">
       <span class="reward-kicker" data-reward="kicker"></span>
-      <button type="button" class="icon-btn modal-close reward-close" aria-label="close">
+      <button type="button" class="icon-btn modal-close reward-close">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </header>
@@ -65,6 +65,7 @@ export function createRewardPanel({ root, t, getLocale, audio, onNext, onCollect
     current = { painting, rec, isFinal };
     const locale = getLocale?.() ?? 'zh-CN';
     panel.classList.toggle('gold', Boolean(isFinal || painting.id === 'p6'));
+    q('.reward-close').setAttribute('aria-label', t('common.close'));
     q('[data-reward="kicker"]').textContent = t('cert.awardHeading');
     q('[data-reward="no"]').textContent = t('cert.no', { no: painting.no });
     q('[data-reward="name"]').textContent = t(painting.certKey);
@@ -114,7 +115,7 @@ export function createFinaleOverlay({ root, t, getLocale, audio, onCollection, o
   const backdrop = el('div', 'modal-backdrop finale-backdrop', { id: 'finale-modal', hidden: 'hidden' });
   const card = el('section', 'modal glass-panel finale-card', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'finale-title' });
   card.innerHTML = `
-    <button type="button" class="icon-btn modal-close finale-close" aria-label="close">
+    <button type="button" class="icon-btn modal-close finale-close">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
     <p class="finale-kicker" data-f="kicker"></p>
@@ -124,8 +125,9 @@ export function createFinaleOverlay({ root, t, getLocale, audio, onCollection, o
       <canvas class="finale-share-canvas" width="540" height="675" aria-label="share card preview"></canvas>
     </div>
     <div class="finale-actions">
-      <button type="button" class="btn-primary" data-f="save"></button>
-      <button type="button" class="btn-secondary" data-f="collection"></button>
+      <button type="button" class="btn-primary" data-f="share"></button>
+      <button type="button" class="btn-secondary" data-f="save"></button>
+      <button type="button" class="btn-ghost" data-f="collection"></button>
       <button type="button" class="btn-ghost" data-f="roam"></button>
     </div>
     <p class="finale-saved" data-f="saved" hidden></p>
@@ -136,6 +138,8 @@ export function createFinaleOverlay({ root, t, getLocale, audio, onCollection, o
   const q = (sel) => card.querySelector(sel);
   let stateRef = null;
 
+  const SHARE_FILENAME = 'meme-museum-restorer-share.png';
+
   async function renderPreview(state) {
     const canvas = q('.finale-share-canvas');
     // renderShareCardCanvas paints the full 1080×1350 card into the backing
@@ -144,49 +148,100 @@ export function createFinaleOverlay({ root, t, getLocale, audio, onCollection, o
     await renderShareCardCanvas(canvas, state, getLocale?.() ?? 'zh-CN', t);
   }
 
+  // Render the full-resolution share card to a PNG Blob via an offscreen
+  // canvas (the on-screen preview canvas is only 540×675 backing store).
+  async function renderCardBlob() {
+    const off = document.createElement('canvas');
+    await renderShareCardCanvas(off, stateRef, getLocale?.() ?? 'zh-CN', t);
+    const blob = await new Promise((resolve, reject) => {
+      off.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('canvas.toBlob returned null'))),
+        'image/png',
+      );
+    });
+    return blob;
+  }
+
+  function showSavedNote() {
+    const savedNote = q('[data-f="saved"]');
+    savedNote.textContent = t('finale.shareSaved');
+    savedNote.hidden = false;
+  }
+
+  function showErrorNote() {
+    const savedNote = q('[data-f="saved"]');
+    savedNote.textContent = t('error.loadAsset');
+    savedNote.hidden = false;
+  }
+
   async function saveImage() {
     if (!stateRef) return;
-    const savedNote = q('[data-f="saved"]');
     const saveBtn = q('[data-f="save"]');
     if (saveBtn) saveBtn.disabled = true;
     try {
-      const off = document.createElement('canvas');
-      await renderShareCardCanvas(off, stateRef, getLocale?.() ?? 'zh-CN', t);
-      const blob = await new Promise((resolve) => off.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('toBlob failed');
+      const blob = await renderCardBlob();
       // In the Android host this awaits the MediaStore write confirmation;
       // in a browser it dispatches the normal PNG download.
-      await saveFile({
-        filename: 'meme-museum-restorer-share.png',
-        mime: 'image/png',
-        blob,
-      });
-      savedNote.textContent = t('finale.saved');
-      savedNote.hidden = false;
+      await saveFile({ filename: SHARE_FILENAME, mime: 'image/png', blob });
+      showSavedNote();
       audio?.certificate?.();
     } catch {
-      savedNote.textContent = t('error.loadAsset');
-      savedNote.hidden = false;
+      showErrorNote();
     } finally {
       if (saveBtn) saveBtn.disabled = false;
     }
   }
 
+  // "Share with friends": use the Web Share Level 2 files API when the
+  // browser/host supports sharing a PNG File; otherwise fall back to the same
+  // host-aware save path as the explicit save button. A user-cancelled share
+  // sheet (AbortError) is silent.
+  async function shareImage() {
+    if (!stateRef) return;
+    const shareBtn = q('[data-f="share"]');
+    if (shareBtn) shareBtn.disabled = true;
+    try {
+      const blob = await renderCardBlob();
+      const file = new File([blob], SHARE_FILENAME, { type: 'image/png' });
+      const nav = globalThis.navigator;
+      if (typeof nav?.canShare === 'function' && nav.canShare({ files: [file] })) {
+        try {
+          await nav.share({ files: [file], title: t('share.title') });
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+          throw err;
+        }
+      } else {
+        await saveFile({ filename: SHARE_FILENAME, mime: 'image/png', blob });
+        showSavedNote();
+        audio?.certificate?.();
+      }
+    } catch {
+      showErrorNote();
+    } finally {
+      if (shareBtn) shareBtn.disabled = false;
+    }
+  }
+
   q('.finale-close').addEventListener('click', () => { hide(); onRoam?.(); });
-  q('[data-f="save"]').addEventListener('click', saveImage);
+  q('[data-f="share"]').addEventListener('click', () => { void shareImage(); });
+  q('[data-f="save"]').addEventListener('click', () => { void saveImage(); });
   q('[data-f="collection"]').addEventListener('click', () => { hide(); onCollection?.(); });
   q('[data-f="roam"]').addEventListener('click', () => { hide(); onRoam?.(); });
   backdrop.addEventListener('pointerdown', (e) => { if (e.target === backdrop) { hide(); onRoam?.(); } });
 
   function show(state) {
     stateRef = state;
+    q('.finale-close').setAttribute('aria-label', t('common.close'));
     q('[data-f="kicker"]').textContent = t('finale.kicker');
     q('[data-f="heading"]').textContent = t('finale.heading');
-    q('[data-f="body"]').textContent = t('cert.all.desc');
+    q('[data-f="body"]').textContent = t('finale.body');
+    q('[data-f="share"]').textContent = t('finale.shareFriend');
     q('[data-f="save"]').textContent = t('finale.save');
     q('[data-f="collection"]').textContent = t('finale.collection');
     q('[data-f="roam"]').textContent = t('finale.roam');
     q('[data-f="saved"]').hidden = true;
+    q('[data-f="saved"]').textContent = '';
     backdrop.hidden = false;
     card.classList.remove('finale-in');
     void card.offsetWidth;

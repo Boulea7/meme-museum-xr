@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installMiniDom } from './helpers/mini-dom.mjs';
+import { installMiniDom, MiniElement } from './helpers/mini-dom.mjs';
 import { translate } from '../web/i18n.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -398,4 +398,96 @@ test('onboarding B: pause → title → Continue resumes the guide and never loc
   assert.equal(doc.body.classList.contains('stage-open'), true, 'B stage-open body class present while bench open');
 
   MM.qa.guideCancel();
+});
+
+// --- Finale Web Share action + localized close aria (ITEM 2) ---------------
+test('finale share uses Web Share with a PNG File, falls back to save, and localizes close aria', async () => {
+  const app = await bootFreshApp();
+  const { doc, $, MM } = app;
+
+  // MiniElement's canvas stub has no toBlob; emulate the PNG encoder callback
+  // so the real renderCardBlob() offscreen-canvas path runs end to end.
+  const proto = MiniElement.prototype;
+  const originalToBlob = proto.toBlob;
+  proto.toBlob = function (cb, mime) {
+    const png = new Blob(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      { type: mime || 'image/png' },
+    );
+    setTimeout(() => cb(png), 0);
+  };
+
+  const nav = globalThis.navigator;
+  const originalCanShare = nav.canShare;
+  const originalShare = nav.share;
+  const shareCalls = [];
+  nav.canShare = (data) => Boolean(
+    data && Array.isArray(data.files) && data.files.length === 1 && data.files[0] instanceof File,
+  );
+  nav.share = async (payload) => { shareCalls.push(payload); };
+
+  // Record download anchors created by the saveFile browser fallback.
+  const anchors = [];
+  const originalCreateElement = doc.createElement;
+  doc.createElement = function (tag) {
+    const node = originalCreateElement.call(doc, tag);
+    if (String(tag).toLowerCase() === 'a') anchors.push(node);
+    return node;
+  };
+
+  try {
+    MM.qa.showFinale();
+    await waitFor(() => MM.qa.finaleOpen() === true, { label: 'finale open for share test' });
+    const modal = $('finale-modal');
+    const shareBtn = modal.querySelector('[data-f="share"]');
+    const saveBtn = modal.querySelector('[data-f="save"]');
+    assert.ok(shareBtn && saveBtn, 'finale ships both share and save buttons');
+    assert.equal(shareBtn.textContent, '分享给朋友');
+    assert.equal(saveBtn.textContent, '保存分享图片');
+    assert.equal(modal.querySelector('[data-f="body"]').textContent, translate('zh-CN', 'finale.body'));
+    // The hardcoded English aria-label="close" is now set from the strings layer.
+    assert.equal(modal.querySelector('.finale-close').getAttribute('aria-label'), '关闭');
+    assert.equal($('reward-panel').querySelector('.reward-close').getAttribute('aria-label'), '关闭');
+
+    shareBtn.click();
+    await waitFor(() => shareCalls.length === 1, { timeout: 6000, label: 'navigator.share invoked' });
+    const payload = shareCalls[0];
+    assert.ok(payload.files[0] instanceof File, 'share payload files[0] is a File');
+    assert.equal(payload.files[0].type, 'image/png');
+    assert.equal(payload.files[0].name, 'meme-museum-restorer-share.png');
+    assert.equal(payload.title, translate('zh-CN', 'share.title'));
+    assert.ok(payload.title.includes('抽象名画馆'), `share title localized: ${payload.title}`);
+    await waitFor(() => shareBtn.disabled === false, { label: 'share button re-enabled after settle' });
+    assert.equal(anchors.length, 0, 'native share path must not dispatch a download anchor');
+
+    // English parity: switch language and reopen the finale so show() re-fills.
+    MM.changeLanguage('en-US');
+    MM.qa.showFinale();
+    assert.equal(modal.querySelector('[data-f="share"]').textContent, 'Share with friends');
+    assert.equal(modal.querySelector('[data-f="save"]').textContent, 'Save Share Image');
+    assert.equal(modal.querySelector('.finale-close').getAttribute('aria-label'), 'Close');
+    MM.changeLanguage('zh-CN');
+    MM.qa.showFinale();
+    assert.equal(modal.querySelector('[data-f="share"]').textContent, '分享给朋友');
+
+    // No Web Share support → the PNG goes through saveFile and the localized
+    // "saved to Downloads/MemeMuseum" note replaces the old short saved copy.
+    nav.canShare = undefined;
+    const savedNote = modal.querySelector('[data-f="saved"]');
+    shareBtn.click();
+    await waitFor(
+      () => savedNote.hidden === false && savedNote.textContent.includes('分享卡已保存到下载目录'),
+      { timeout: 6000, label: 'fallback save note shown' },
+    );
+    assert.equal(anchors.length, 1, 'fallback dispatches exactly one download anchor');
+    assert.equal(anchors[0].download, 'meme-museum-restorer-share.png');
+    assert.ok(String(anchors[0].href).startsWith('blob:'), 'browser save uses a blob URL');
+    await waitFor(() => shareBtn.disabled === false, { label: 'share button re-enabled after fallback' });
+  } finally {
+    if (originalToBlob === undefined) delete proto.toBlob;
+    else proto.toBlob = originalToBlob;
+    nav.canShare = originalCanShare;
+    nav.share = originalShare;
+    delete doc.createElement;
+  }
 });

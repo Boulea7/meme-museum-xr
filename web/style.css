@@ -1343,7 +1343,12 @@ body.reward-open #station-dock {
   object-fit: contain;
   border-radius: 14px;
 }
-.finale-actions { display: flex; flex-direction: column; gap: 10px; }
+/* Share + save sit side by side in the first row; the two navigation actions
+   span both columns so the block keeps the same three-row height as the old
+   stacked column (the 720p store frame must not grow the card). */
+.finale-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.finale-actions [data-f="collection"],
+.finale-actions [data-f="roam"] { grid-column: 1 / -1; }
 .finale-saved { margin: 10px 0 0; color: var(--success); font-weight: 600; font-size: var(--fs-14); }
 
 /* ---------- Puzzle responsive ---------- */
