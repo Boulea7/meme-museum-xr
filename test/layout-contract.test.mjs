@@ -118,3 +118,45 @@ test('.edge-turn is a 64px fixed vertical-centre control with the --hit floor an
   const input = readFileSync(path.join(repoRoot, 'web', 'input.mjs'), 'utf8');
   assert.match(input, /e\.repeat && TURN_CODES\.has\(code\)/, 'repeat turn keys dropped');
 });
+
+// WCAG contrast math (WCAG 2.1 relative luminance + 1.05 contrast formula).
+function srgbLinear(channel) {
+  const s = channel / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+function relativeLuminance(hex) {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return 0.2126 * srgbLinear(r) + 0.7152 * srgbLinear(g) + 0.0722 * srgbLinear(b);
+}
+function contrastRatio(foreground, background) {
+  const l1 = relativeLuminance(foreground);
+  const l2 = relativeLuminance(background);
+  const [light, dark] = l1 >= l2 ? [l1, l2] : [l2, l1];
+  return (light + 0.05) / (dark + 0.05);
+}
+
+test('HUD stars line uses --gold-ink #8A5E12 at 700 weight and meets WCAG AA on the capsule', () => {
+  const rootBlock = ruleBlock(':root');
+  const tokenMatch = /--gold-ink:\s*(#[0-9a-fA-F]{6})\s*;/.exec(rootBlock);
+  assert.ok(tokenMatch, ':root defines --gold-ink as a six-digit hex token');
+  const goldInk = tokenMatch[1].toLowerCase();
+  assert.equal(goldInk, '#8a5e12', '--gold-ink is the reviewed deep gold-brown #8A5E12');
+
+  const starsBlock = ruleBlock('.stars-text');
+  assert.match(starsBlock, /color:\s*var\(--gold-ink\)/, '.stars-text consumes var(--gold-ink)');
+  assert.match(starsBlock, /font-weight:\s*700/, '.stars-text is bold 700 for small-text AA');
+  assert.match(starsBlock, /font-size:\s*var\(--fs-13\)/, 'the 13px size ladder token is retained');
+  // The old --gold-deep (#C98A1B) at 600 must not be used for this small line.
+  assert.ok(!/color:\s*var\(--gold-deep\)/.test(starsBlock), '.stars-text no longer uses --gold-deep');
+
+  const onCapsule = contrastRatio(goldInk, '#F7F5F3');
+  const onWhite = contrastRatio(goldInk, '#FFFFFF');
+  assert.ok(
+    onCapsule >= 4.5,
+    `#8A5E12 on capsule #F7F5F3 must reach WCAG AA 4.5:1, got ${onCapsule.toFixed(2)}:1`,
+  );
+  assert.ok(onWhite >= 4.5, `#8A5E12 on white must reach 4.5:1, got ${onWhite.toFixed(2)}:1`);
+});

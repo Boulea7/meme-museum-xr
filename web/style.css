@@ -29,6 +29,12 @@
   --teal-soft: #DCEBE9;
   --gold: #F5A623;
   --gold-deep: #C98A1B;
+  /* Dark gold-ink for small gold text on the light glass capsule: #8A5E12 is
+     ~5.2:1 against the capsule's #F7F5F3 base (and ~5.7:1 on pure white),
+     clearing WCAG AA 4.5:1 at the 13px bold stars line. --gold-deep stays for
+     large display gold (marker pins, finale heading) where the larger type
+     already passes. */
+  --gold-ink: #8A5E12;
   --blob: #FFD23F;
   --success: #4C9A6A;
   --amber: #E8912D;
@@ -207,7 +213,7 @@ body.spatial-host #dwell-ring.idle .ring-dot {
   flex-direction: column; justify-content: center; gap: 0; text-align: center;
 }
 .progress-text { font-weight: 600; font-size: calc(clamp(14px, 1.2vw, 17px) * var(--text-scale)); white-space: nowrap; }
-.stars-text { color: var(--gold-deep); font-size: var(--fs-13); font-weight: 600; letter-spacing: 0.04em; }
+.stars-text { color: var(--gold-ink); font-size: var(--fs-13); font-weight: 700; letter-spacing: 0.04em; }
 
 .hud-actions { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .icon-btn {
