@@ -468,6 +468,37 @@ const GUIDE_AUDIT_JS = `(() => {
   };
 })()`;
 
+// Interaction 问题7 regression probe: the find view routes pointermove through
+// nearestHitFind over the live targets instead of per-marker DOM hover. In the
+// p1-m1/p1-m2 60px-box overlap band a point 40% along the centre segment must
+// lock p1-m1 and a point 60% must lock p1-m2 (nearest centre, not DOM order);
+// leaving the wrap must clear the single .hover marker.
+const FIND_HOVER_AUDIT_JS = `(() => {
+  const wrap = document.querySelector('.pv-find');
+  const layer = document.querySelector('.pv-overlay');
+  const m1 = document.querySelector('.find-marker[data-target-id="p1-m1"]');
+  const m2 = document.querySelector('.find-marker[data-target-id="p1-m2"]');
+  if (!wrap || !layer || !m1 || !m2) return { ok: false, reason: 'find view or p1-m1/p1-m2 markers missing' };
+  const centre = (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+  const a = centre(m1);
+  const b = centre(m2);
+  const moveTo = (t) => {
+    const x = a.x + (b.x - a.x) * t;
+    const y = a.y + (b.y - a.y) * t;
+    layer.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    return { x: Math.round(x), y: Math.round(y), hover: document.querySelector('.find-marker.hover')?.dataset?.targetId ?? null };
+  };
+  const nearM1 = moveTo(0.4);
+  const nearM2 = moveTo(0.6);
+  wrap.dispatchEvent(new PointerEvent('pointerleave', { bubbles: false }));
+  const afterLeave = document.querySelector('.find-marker.hover')?.dataset?.targetId ?? null;
+  const ok = nearM1.hover === 'p1-m1' && nearM2.hover === 'p1-m2' && afterLeave === null;
+  return { ok, nearM1, nearM2, afterLeave };
+})()`;
+
 const CERT_AUDIT_JS = `(() => {
   const rect = (el) => {
     if (!el) return null;
@@ -611,6 +642,17 @@ async function frameFind(ctx) {
     ctx.log(`  AUDIT FAIL hud-hint: getComputedStyle(#btn-hint).display=${hintDisplay}`);
   } else {
     ctx.log(`  hud-hint audit ok: #btn-hint display=${hintDisplay} while stage open`);
+  }
+
+  // Interaction 问题7: deterministic nearest-centre hover arbitration in the
+  // p1-m1/p1-m2 overlap band (synthetic pointermove through the real listener).
+  const hoverAudit = await page.evalJs(FIND_HOVER_AUDIT_JS);
+  audits.push({ frame: '03-find', name: 'find overlap nearest-centre hover arbitration', ok: hoverAudit.ok, detail: hoverAudit });
+  if (!hoverAudit.ok) {
+    ctx.failures.push({ frame: '03-find', check: 'find hover arbitration p1-m1/p1-m2', detail: hoverAudit });
+    ctx.log(`  AUDIT FAIL find-hover: ${JSON.stringify(hoverAudit)}`);
+  } else {
+    ctx.log(`  find-hover audit ok: t0.4=${hoverAudit.nearM1.hover} t0.6=${hoverAudit.nearM2.hover} leave=${hoverAudit.afterLeave ?? 'null'}`);
   }
 }
 

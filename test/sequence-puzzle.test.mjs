@@ -76,3 +76,16 @@ test('sequence logic seeds progress from a save', () => {
   assert.deepEqual(pressed, ['S3', 'S4', 'S5']);
   assert.equal(logic.step, 5);
 });
+
+// Deferred follow-up for interaction 问题7: web/puzzles/sequence.mjs still
+// routes hover through per-marker pointerenter/pointermove (the same
+// DOM-order-dependent pattern find.mjs replaced with nearestHitFind). The
+// p2/p4 catalog coordinates were audited at the 1280x720 bench scale: every
+// pair of sequence light centres is > ~150 CSS px apart while the marker hit
+// boxes are 60px, so no two boxes intersect and the dwell-jitter band is not
+// reachable today (only p1's p1-m1/p1-m2 pair intersects). If sequence
+// coordinates are ever tightened, port the nearest-centre arbitration here
+// and turn this skip into a real geometry/DOM test.
+test.skip('sequence hover arbitration should pick the nearest overlapping light (deferred, no overlap in current catalog)', () => {
+  assert.ok(PAINTINGS[1].sequence.length === 5 && PAINTINGS[3].sequence.length === 3);
+});

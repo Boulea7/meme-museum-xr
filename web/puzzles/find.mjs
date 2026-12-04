@@ -36,6 +36,30 @@ export function hitTestFind(targets, u, v, painting, paddingM = 0.015) {
   return null;
 }
 
+// Deterministic nearest-centre arbitration for OVERLAPPING elliptical hit
+// regions (interaction 问题7: the p1-m1 (0.16,0.60) / p1-m2 (0.30,0.69) 60px
+// marker boxes intersect, and per-marker DOM hover let paint order decide the
+// dwell target, causing jitter). It computes the same ellipse metric as
+// hitTestFind for every candidate, keeps those with metric <= 1 and returns
+// the id with the smallest metric (strict `<` keeps catalog order on an exact
+// tie). Returns null when no candidate contains the point. The caller passes
+// the already-collected-filtered live target array.
+export function nearestHitFind(targets, u, v, painting, paddingM = 0.015) {
+  let bestId = null;
+  let bestMetric = Infinity;
+  for (const t of targets) {
+    const { ru, rv } = targetRadii(t, painting);
+    const a = (u - t.u) / (ru + paddingM / painting.art.w);
+    const b = (v - t.v) / (rv + paddingM / painting.art.h);
+    const metric = a * a + b * b;
+    if (metric <= 1 && metric < bestMetric) {
+      bestMetric = metric;
+      bestId = t.id;
+    }
+  }
+  return bestId;
+}
+
 // CSS box (percent of the painting wrapper) for a circular screen marker that
 // matches the elliptical UV hit region because the wrapper keeps art aspect.
 // left/top are the box top-left (not the centre) so CSS shake transforms on
@@ -194,6 +218,19 @@ export function createFindView({
     if (out.caught) markCaught(id, { viaDwell: source === 'dwell' });
   }
 
+  // Single hover arbitration entry point: feeds the dwell machine and keeps
+  // exactly one marker's .hover class / ring progress in sync.
+  function applyHover(id) {
+    logic.hover(id);
+    const next = id ? markers.get(id) ?? null : null;
+    if (activeMarker && activeMarker !== next) {
+      activeMarker.classList.remove('hover');
+      activeMarker.querySelector('.marker-ring')?.style.setProperty('--p', '0');
+    }
+    activeMarker = next;
+    if (next) next.classList.add('hover');
+  }
+
   for (const [index, target] of logic.targets.entries()) {
     const box = markerBox(target, painting);
     // markerBox gives the UV ellipse's top-left/size. The button is then
@@ -210,19 +247,11 @@ export function createFindView({
     });
     marker.appendChild(dwellRingSvg());
     marker.appendChild(el('span', 'marker-pin', { text: '★', 'aria-hidden': 'true' }));
-    marker.addEventListener('pointerenter', () => {
-      logic.hover(target.id);
-      activeMarker = marker;
-      marker.classList.add('hover');
-    });
-    marker.addEventListener('pointermove', () => logic.hover(target.id));
-    marker.addEventListener('pointerleave', () => {
-      logic.hover(null);
-      marker.classList.remove('hover');
-      if (activeMarker === marker) activeMarker = null;
-      const ring = marker.querySelector('.marker-ring');
-      ring?.style.setProperty('--p', '0');
-    });
+    // Hover/dwell arbitration is handled by ONE pointermove listener on the
+    // marker layer below (nearest ellipse centre), not per-marker enter/move:
+    // in overlapping 60px boxes (p1-m1/p1-m2) DOM paint order used to decide
+    // the dwell target and made it jitter. Click/keyboard activation stays
+    // per-marker through the real button.
     marker.addEventListener('click', (e) => {
       e.preventDefault();
       activate(target.id, 'click');
@@ -241,6 +270,25 @@ export function createFindView({
       marker.tabIndex = -1;
     }
   }
+
+  // One pointermove on the marker layer: convert client coordinates to the
+  // painting's normalized UV through the wrap rect (the .pv-overlay layer is
+  // inset:0 over the aspect-matched canvas/wrap) and arbitrate the nearest
+  // LIVE target by ellipse metric. The target array excludes collected
+  // markers, so a caught blob can never own hover/dwell again.
+  overlay.addEventListener('pointermove', (e) => {
+    const rect = wrap.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const u = (e.clientX - rect.left) / rect.width;
+    const v = (e.clientY - rect.top) / rect.height;
+    const live = logic.targets.filter((t) => !logic.isFound(t.id));
+    applyHover(nearestHitFind(live, u, v, painting));
+  });
+
+  // Leaving the whole painting surface clears hover/dwell once; the old
+  // per-marker pointerleave could fire while the pointer stayed inside the
+  // overlapping band and fought the arbitration.
+  wrap.addEventListener('pointerleave', () => applyHover(null));
 
   // Blank-surface click: a soft ripple only (GDD §5.2 miss feedback).
   wrap.addEventListener('pointerdown', (e) => {
