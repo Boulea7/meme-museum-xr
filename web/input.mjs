@@ -13,6 +13,11 @@ const GAME_KEYS = new Set([
   'ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Space', 'Enter',
 ]);
 
+// Snap-turn codes: held-key auto-repeat must not re-route turns. The app also
+// throttles handleTurn to one turn per 180 ms, but dropping repeat events at
+// the source keeps the router and QA turn count deterministic.
+const TURN_CODES = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
+
 export function createInputController({
   canvas,
   ringEl,
@@ -171,6 +176,9 @@ export function createInputController({
   function onKeyDown(e) {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const code = e.code;
+    // Held turn keys auto-repeat (and the OS repeat rate is far faster than
+    // the 180 ms turn throttle); ignore repeat events for the four turn codes.
+    if (e.repeat && TURN_CODES.has(code)) return;
     // Escape always reaches the app (modal close / pause), even when a range
     // slider or button has focus.
     if (code === 'Escape') {

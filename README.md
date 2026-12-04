@@ -54,7 +54,7 @@ vendored three.js r174，无打包器、无 npm 运行时依赖），并附带�
 | 环视画廊 | 移动鼠标（悬停）或按住拖拽 |
 | 确认 / 进入画站 | 单击 / `Enter`（焦点在按钮上时触发原生点击） |
 | 选择画站 | `1`–`6` |
-| 吸附转向 | `←` / `→` |
+| 吸附转向（仅画廊） | `←` / `→` 或 `A` / `D`；也可点击屏幕左右缘的圆形玻璃转向钮（64 px、`--hit` 触控下限、180 ms 节流；进入画站后自动隐藏，谜题内方向键归谜题键盘协议） |
 | 提示（消耗星级） | `H` 或点击灯泡按钮；闲置过久也会自动提示 |
 | 画廊地图 | `M` |
 | 证书图鉴 | `C` |
@@ -115,9 +115,9 @@ npm test
 （纯核心 2700 tick + 完整 app/mini-DOM 控制器约 56 虚拟分钟），断言无异常、
 状态不变量、所有集合上限、存档往返相等与定时器清空，驱动墙钟 < 0.2 s。
 
-当前 **125 个 Web 测试全部通过**（`node --test test/*.test.mjs`，Node ≥ 20；
+当前 **139 个 Web 测试全部通过**（`node --test test/*.test.mjs`，Node ≥ 20；
 数量随用例增长，以 `npm test` 输出为准），覆盖：存档 schema / 迁移 / 损坏备份、
-i18n 键 parity（zh/en 各 234 键）与 zh-CN 默认、dwell 状态机、三类谜题核心（椭圆命中与 600 ms  dwell、洗牌可解性与吸附、
+i18n 键 parity（zh/en 各 244 键）与 zh-CN 默认、dwell 状态机、三类谜题核心（椭圆命中与 600 ms  dwell、洗牌可解性与吸附、
 序列顺序与错误记录）、碎片坐标约定（板边单位 vs 格子锚点）与 `artW` 半径、程序化涂鸦
 几何与画中编辑点对齐、黄团动画时钟、分享卡数据、目录 / 素材接线与音频图节点释放，
 以及 `web/host.mjs` 的桥特性检测、locale 归一化、宿主存储适配器与 `hostVibrate` 钳制
@@ -138,11 +138,22 @@ Android 侧另有 **26 个 Kotlin JVM 单测**（无 Robolectric）：
 `platform/ManifestPermissionTest`（断言 `VIBRATE` 已声明且无 `INTERNET`）。
 Vibe Lab 自检器 `tools/test_vibelab_check.py` 自带 **44 个 Python unittest**；
 `tools/test_make_icon.py` 另有 **22 个图标几何与 CLI 用例（依赖 Pillow）**，
-`tools/test_store_jpeg.py` 新增 **5 个商店 JPEG 确定性转换用例（依赖 Pillow）**。
+`tools/test_store_jpeg.py` 新增 **5 个商店 JPEG 确定性转换用例（依赖 Pillow）**，
+`tools/test_make_poster.py` 新增 **10 个海报排版回归用例（依赖 Pillow：宋体加载、
+排/序孤字、2×2 chip 与两种海报尺寸冒烟）**。
 `python3 -I -m unittest discover -s tools` 在装有 Pillow 的环境（CI 与
-`store/README.md` 记载的 Pillow venv）共收集并运行 **71 个测试、全部通过**；
-系统 Python 未装 Pillow 时 27 个 Pillow 用例（22 图标 + 5 JPEG）自动跳过，
+`store/README.md` 记载的 Pillow venv）共收集并运行 **81 个测试、全部通过**；
+系统 Python 未装 Pillow 时 37 个 Pillow 用例（22 图标 + 5 JPEG + 10 海报）自动跳过，
 44 个检查器用例仍全部通过。
+
+2026-12-04 评审修复轮新增 / 扩展的 Web 用例：分享卡 contain 缩略几何与 CTA/页脚
+配色（`test/share-card.test.mjs` +4）、谜题错误分支字幕接线
+（`test/puzzle-subtitles.test.mjs` 新增 2）、输入转向码 repeat 过滤
+（`test/input-keys.test.mjs` 新增 4）、dom-smoke 的大黄团 giggle 字幕与画廊
+转向钮节流/站点守卫（`test/dom-smoke.test.mjs` +2）、引导暂停恢复不重复
+p1.blobLine1（`test/guide.test.mjs` +1）、`.edge-turn` 布局契约
+（`test/layout-contract.test.mjs` +1），以及 i18n 新键 required 列表与
+dwell/total 插值断言。
 
 ## Android 宿主与 Vibe Lab 构建
 

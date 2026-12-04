@@ -95,6 +95,12 @@ let subtitleTimer = null;
 let toastTimer = null;
 let resetArmed = false;
 let resetArmTimer = null;
+// Edge-turn coalescing: keyboard auto-repeat and rapid button/key events all
+// funnel through handleTurn; one snap turn per 180 ms. turnCount counts only
+// turns that pass the gallery/station gate and the throttle (QA seam).
+let lastTurnAt = 0;
+let turnCount = 0;
+const TURN_THROTTLE_MS = 180;
 
 const visibility = watchVisibility(document, window, onBackground, onForeground);
 
@@ -216,6 +222,8 @@ function applyAriaI18n() {
   $('btn-archive')?.setAttribute('aria-label', `${t('hud.archive')} (C)`);
   $('btn-pause')?.setAttribute('aria-label', `${t('pause.title')} (Esc)`);
   $('btn-center')?.setAttribute('aria-label', t('hud.center'));
+  $('btn-turn-left')?.setAttribute('aria-label', t('hud.turnLeft'));
+  $('btn-turn-right')?.setAttribute('aria-label', t('hud.turnRight'));
   $('vol-master')?.setAttribute('aria-label', t('settings.volume.master'));
   $('vol-sfx')?.setAttribute('aria-label', t('settings.volume.sfx'));
   $('vol-ambience')?.setAttribute('aria-label', t('settings.volume.ambience'));
@@ -268,6 +276,7 @@ function render() {
     $('objective-bar').hidden = true;
     $('btn-center').hidden = true;
   }
+  syncEdgeTurns();
 
   $('btn-continue').hidden = !hasProgress(state);
   syncSettingsUI();
@@ -355,6 +364,7 @@ function openModal(id) {
   finaleOverlay?.hide?.();
   $(id).hidden = false;
   activeModal = id;
+  syncEdgeTurns();
   $(id).querySelector('button')?.focus?.();
   if (id === 'pause-modal') void audio.setPaused(true);
   // Freeze puzzle simulation + cinematic clock while any modal is open.
@@ -365,6 +375,7 @@ function openModal(id) {
 function closeModal() {
   const wasPause = activeModal === 'pause-modal';
   closeAllModals();
+  syncEdgeTurns();
   if (wasPause) void audio.setPaused(false);
   puzzleStage?.setPaused?.(false);
   guide?.setPaused?.(false);
@@ -392,6 +403,7 @@ function closeSettings() {
     guide?.setPaused?.(false);
   }
   settingsReturn = null;
+  syncEdgeTurns();
 }
 // Returns true when the back gesture was consumed (a modal closed or the pause
 // menu opened); false at the title screen with nothing to close, so the Android
@@ -832,6 +844,8 @@ $('btn-privacy').addEventListener('click', () => openModal('privacy-modal'));
 $('privacy-close').addEventListener('click', closeModal);
 $('privacy-ok').addEventListener('click', closeModal);
 $('btn-center').addEventListener('click', goCenter);
+$('btn-turn-left').addEventListener('click', () => handleTurn(-1));
+$('btn-turn-right').addEventListener('click', () => handleTurn(1));
 $('btn-reopen-stage').addEventListener('click', () => {
   if (currentStation >= 0) { puzzleStage?.open(currentStation); noteActivity(); updateStageChrome(); }
 });
@@ -1055,6 +1069,34 @@ const guide = createGuideDirector({
   },
 });
 
+// Show the screen-edge turn buttons only in the gallery (started, no station
+// open, no modal). Inside a puzzle the arrow keys belong to the puzzle views
+// (sequence/tiles keyboard protocols) and must not rotate the camera.
+function syncEdgeTurns() {
+  const visible = Boolean(started && currentStation < 0 && !activeModal);
+  $('btn-turn-left').hidden = !visible;
+  $('btn-turn-right').hidden = !visible;
+}
+
+// Single funnel for ArrowLeft/Right, A/D, the edge buttons and the QA seam.
+// The station guard fixes puzzle arrow-key bubbling into camera snap-turns
+// (the tiles pick-up state already stops propagation, but sequence/find and
+// the gallery router must be guarded here too).
+function handleTurn(dir) {
+  if (!started) return;
+  if (currentStation >= 0) return;
+  const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  if (now - lastTurnAt < TURN_THROTTLE_MS) return;
+  lastTurnAt = now;
+  turnCount += 1;
+  museum?.snapTurn?.(dir, state.settings.snapTurnDeg);
+  audio.uiTick?.();
+  haptic?.(10);
+}
+// Future Kotlin/DPAD seam: the Android host can call globalThis.__mmTurn(-1|1)
+// through the WebView JS bridge; the same gate/throttle applies.
+globalThis.__mmTurn = handleTurn;
+
 function routeKey(action, payload) {
   if (action === 'escape') { handleEscape(); return; }
   if (!started) {
@@ -1069,8 +1111,8 @@ function routeKey(action, payload) {
     case 'archive': openArchive(); break;
     case 'language': toggleLanguage(); break;
     case 'pause': openPause(); break;
-    case 'turnLeft': museum?.snapTurn?.(-1, state.settings.snapTurnDeg); break;
-    case 'turnRight': museum?.snapTurn?.(1, state.settings.snapTurnDeg); break;
+    case 'turnLeft': handleTurn(-1); break;
+    case 'turnRight': handleTurn(1); break;
     case 'confirm': if (input.hovered >= 0) chooseStation(input.hovered); break;
   }
 }
@@ -1152,5 +1194,9 @@ globalThis.MemeMuseum = {
     guideStart: () => guide?.start(),
     guideCancel: () => guide?.cancel(),
     replayGuide,
+    // Edge-turn QA seam: goes through the same station gate + 180 ms throttle
+    // as keys/buttons; turnCount counts only executed turns.
+    turn: (dir) => handleTurn(dir),
+    turnCount: () => turnCount,
   },
 };

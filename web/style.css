@@ -348,6 +348,36 @@ body.at-station .subtitle { bottom: calc(152px + env(safe-area-inset-bottom)); }
 .center-btn:hover { background: rgba(255, 255, 255, 0.92); }
 .center-btn:active { transform: scale(0.97); }
 
+/* ---------- Screen-edge snap-turn buttons (GDD §11.1) ---------- */
+/* 64 px circular glass controls pinned to the vertical middle of each edge.
+   The --hit floor keeps the touch target >= 60 px; z-index 18 sits below the
+   HUD/dock/modals (20/40/50) so overlays always cover them. */
+.edge-turn {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 64px;
+  height: 64px;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  z-index: 18;
+  padding: 0;
+  color: var(--teal-deep);
+  transition: transform 140ms ease, background 140ms ease;
+  animation: rise-in 220ms ease-out;
+}
+.edge-turn-left { left: 18px; }
+.edge-turn-right { right: 18px; }
+.edge-turn:hover { background: rgba(255, 255, 255, 0.92); }
+.edge-turn:active { transform: translateY(-50%) scale(0.94); }
+@media (max-width: 720px) {
+  .edge-turn-left { left: 12px; }
+  .edge-turn-right { right: 12px; }
+}
+
 /* ---------- Title screen ---------- */
 /* Flex + auto margins (instead of grid place-items:center): when the title
    card grows past the viewport at the 1.3 text scale, auto margins keep the

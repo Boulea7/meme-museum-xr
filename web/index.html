@@ -100,6 +100,17 @@
     <span data-i18n="hud.center">回到中央</span>
   </button>
 
+  <!-- Screen-edge snap-turn buttons (GDD §11.1): gallery-only touch/mouse
+       controls for the same snapTurn action as ArrowLeft/Right or A/D. They
+       stay hidden inside a puzzle station so puzzle key handling never turns
+       the camera (the puzzle views own the arrow keys). -->
+  <button id="btn-turn-left" type="button" class="edge-turn edge-turn-left glass" aria-label="向左转向" hidden>
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button id="btn-turn-right" type="button" class="edge-turn edge-turn-right glass" aria-label="向右转向" hidden>
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+
   <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
 
   <!-- Title screen -->

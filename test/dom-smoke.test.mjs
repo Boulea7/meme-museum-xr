@@ -219,3 +219,43 @@ test('clicking the big p1 blob routes blob.giggle through the subtitle channel',
   // The same line is mirrored to the aria-live announce region (full key copy).
   assert.equal($('announce').textContent, translate('zh-CN', 'blob.giggle'));
 });
+
+test('gallery edge turn buttons: localized aria, throttle and station guard', async () => {
+  // The previous test left the p1 find stage open; return to the gallery so
+  // the edge controls are eligible.
+  MemeMuseum.goCenter();
+
+  const left = $('btn-turn-left');
+  const right = $('btn-turn-right');
+  assert.ok(left && right, 'both edge turn buttons exist in the shipped markup');
+  assert.equal(left.hidden, false, 'left turn visible in gallery');
+  assert.equal(right.hidden, false, 'right turn visible in gallery');
+  assert.equal(left.getAttribute('aria-label'), '向左转向');
+  assert.equal(right.getAttribute('aria-label'), '向右转向');
+
+  assert.equal(MemeMuseum.qa.turnCount(), 0, 'turn count starts at zero');
+  MemeMuseum.qa.turn(1);
+  MemeMuseum.qa.turn(1); // synchronous repeat inside the 180 ms throttle
+  assert.equal(MemeMuseum.qa.turnCount(), 1, 'two synchronous turns coalesce to one');
+
+  await sleep(220); // past the 180 ms throttle window
+  MemeMuseum.qa.turn(1);
+  assert.equal(MemeMuseum.qa.turnCount(), 2, 'a later turn is counted');
+
+  // Enter station 1: puzzle views own the arrow keys and the camera must not
+  // snap-turn from the gallery router.
+  MemeMuseum.qa.chooseStation(0);
+  await waitFor(() => MemeMuseum.qa.stage().open, { label: 'station reopened for turn guard' });
+  assert.equal(left.hidden, true, 'edge buttons hidden while a station is open');
+  assert.equal(right.hidden, true);
+  MemeMuseum.qa.turn(-1);
+  assert.equal(MemeMuseum.qa.turnCount(), 2, 'turn inside a station is ignored');
+
+  // Clicking the (hidden) buttons must not throw and must not count a turn.
+  assert.doesNotThrow(() => left.click());
+  assert.doesNotThrow(() => right.click());
+  assert.equal(MemeMuseum.qa.turnCount(), 2);
+
+  // The future Kotlin/DPAD bridge uses the same global funnel.
+  assert.equal(typeof globalThis.__mmTurn, 'function');
+});

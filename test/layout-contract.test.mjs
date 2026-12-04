@@ -82,3 +82,39 @@ test('the max-width:900px block hides the dock for the bottom-sheet reward', () 
   // The narrow reward keeps its bottom-sheet slide animation.
   assert.match(media, /\.reward-panel\.show\s*\{\s*transform:\s*translateY\(0\)/);
 });
+
+test('.edge-turn is a 64px fixed vertical-centre control with the --hit floor and edge anchors', () => {
+  const block = ruleBlock('.edge-turn');
+  assert.match(block, /position:\s*fixed/, 'edge turn buttons are fixed to the viewport');
+  assert.match(block, /top:\s*50%/, 'vertically centred');
+  assert.match(block, /transform:\s*translateY\(-50%\)/, 'centre offset preserved');
+  assert.match(block, /width:\s*64px/);
+  assert.match(block, /height:\s*64px/);
+  assert.match(block, /min-width:\s*var\(--hit\)/, 'touch target floor via --hit (60px)');
+  assert.match(block, /min-height:\s*var\(--hit\)/);
+  assert.match(block, /border-radius:\s*999px/, 'circular glass button');
+  assert.match(block, /z-index:\s*18/, 'below HUD/dock/modals');
+  assert.match(ruleBlock('.edge-turn-left'), /left:\s*18px/);
+  assert.match(ruleBlock('.edge-turn-right'), /right:\s*18px/);
+
+  // Markup ships both buttons after #btn-center with the i18n aria fallbacks
+  // and chevron SVGs; app.mjs refreshes aria labels from hud.turnLeft/Right
+  // and routes clicks through the throttled/station-guarded handleTurn.
+  const html = readFileSync(path.join(repoRoot, 'web', 'index.html'), 'utf8');
+  assert.ok(html.includes('id="btn-turn-left"'), 'left turn button in markup');
+  assert.ok(html.includes('id="btn-turn-right"'), 'right turn button in markup');
+  assert.ok(html.includes('class="edge-turn edge-turn-left glass"'));
+  assert.ok(html.includes('class="edge-turn edge-turn-right glass"'));
+  assert.ok(html.includes('aria-label="向左转向"'));
+  assert.ok(html.includes('aria-label="向右转向"'));
+  const app = readFileSync(path.join(repoRoot, 'web', 'app.mjs'), 'utf8');
+  assert.ok(app.includes("t('hud.turnLeft')"), 'aria label refreshed from i18n');
+  assert.ok(app.includes("t('hud.turnRight')"));
+  assert.ok(app.includes('function handleTurn(dir)'), 'single turn funnel');
+  assert.ok(app.includes('if (currentStation >= 0) return;'), 'puzzle station guard');
+  assert.ok(app.includes('TURN_THROTTLE_MS = 180'), '180 ms throttle');
+  assert.ok(app.includes("turn: (dir) => handleTurn(dir)"), 'QA turn seam');
+  assert.ok(app.includes('turnCount: () => turnCount'), 'QA turnCount seam');
+  const input = readFileSync(path.join(repoRoot, 'web', 'input.mjs'), 'utf8');
+  assert.match(input, /e\.repeat && TURN_CODES\.has\(code\)/, 'repeat turn keys dropped');
+});
